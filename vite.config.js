@@ -6,7 +6,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 4273,
-    proxy: { "/api": "http://localhost:4274", "/socket.io": { target: "http://localhost:4274", ws: true } }
+    proxy: {
+      "/api": "http://localhost:4274",
+      "/socket.io": { target: "http://localhost:4274", ws: true }
+    }
   },
   build: { outDir: "dist" }
 });

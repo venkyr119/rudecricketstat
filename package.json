@@ -2,13 +2,14 @@
   "name": "rudecricketstat",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite\"",
-    "build": "tsc -p tsconfig.server.json --noEmit && vite build",
-    "start": "tsx server/index.ts",
+    "dev": "concurrently -k \"node --watch server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "node prisma/seed.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
@@ -18,25 +19,18 @@
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "idb-keyval": "^6.2.2",
-    "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
   },
   "devDependencies": {
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/node": "^22.10.2",
-    "@types/react": "^19.0.3",
-    "@types/react-dom": "^19.0.2",
-    "concurrently": "^9.1.2",
-    "tsx": "^4.19.2",
-    "vite": "^7.2.4",
-    "@vitejs/plugin-react": "^5.1.1",
-    "tailwindcss": "^4.1.17",
     "@tailwindcss/vite": "^4.1.17",
+    "@vitejs/plugin-react": "^5.1.1",
+    "concurrently": "^9.1.2",
     "prisma": "^6.19.0",
-    "typescript": "^5.7.2"
+    "tailwindcss": "^4.1.17",
+    "vite": "^7.2.4"
   }
 }

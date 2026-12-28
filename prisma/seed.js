@@ -1,8 +1,6 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-
 const prisma = new PrismaClient();
-
 const INITIAL_ROSTER = [
   "Venky",
   "Chaitu",
@@ -23,15 +21,12 @@ const INITIAL_ROSTER = [
   "Siddu",
   "Tirupu"
 ];
-
-function slugId(name: string) {
+function slugId(name) {
   return `roster-${name.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "")}`;
 }
-
 async function main() {
   let created = 0;
   let skipped = 0;
-
   for (const fullName of INITIAL_ROSTER) {
     const legacyId = slugId(fullName);
     const existing = await prisma.player.findFirst({
@@ -43,12 +38,10 @@ async function main() {
         ]
       }
     });
-
     if (existing) {
       skipped += 1;
       continue;
     }
-
     await prisma.player.create({
       data: {
         fullName,
@@ -58,13 +51,9 @@ async function main() {
     });
     created += 1;
   }
-
   console.log(`Seed complete: ${created} created, ${skipped} already present (preserved live edits).`);
 }
-
-main()
-  .catch((err) => {
-    console.error("Seed failed:", err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+main().catch((err) => {
+  console.error("Seed failed:", err);
+  process.exit(1);
+}).finally(() => prisma.$disconnect());

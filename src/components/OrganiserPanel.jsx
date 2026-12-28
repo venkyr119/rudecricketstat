@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Socket } from "socket.io-client";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -14,20 +13,12 @@ import {
   X
 } from "lucide-react";
 import {
-  DISMISSAL_OPTIONS,
-  type DismissalType,
-  type IllegalRule,
-  type MatchDetailData,
-  type MatchListItem,
-  type MatchStatus,
-  type MatchType,
-  type Player
-} from "../types";
+  DISMISSAL_OPTIONS
+} from "../constants";
 import { apiFetch, formatShortDate } from "../lib/api";
 import { enqueueBall, flushBallQueue, getBallQueue } from "../lib/offlineQueue";
 import { ballChipClass } from "./MatchCard";
-
-export function OrganiserPanel({
+function OrganiserPanel({
   matches,
   players,
   organiserCode,
@@ -38,24 +29,12 @@ export function OrganiserPanel({
   onOpenScorecard,
   onRefreshAll,
   onLock
-}: {
-  matches: MatchListItem[];
-  players: Player[];
-  organiserCode: string | null;
-  initialMatchId: string | null;
-  socket: Socket;
-  online: boolean;
-  onClearInitialMatch: () => void;
-  onOpenScorecard: (id: string) => void;
-  onRefreshAll: () => void;
-  onLock: () => void;
 }) {
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(initialMatchId);
+  const [selectedMatchId, setSelectedMatchId] = useState(initialMatchId);
   const [creating, setCreating] = useState(false);
   const [queueCount, setQueueCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
-
   useEffect(() => {
     if (initialMatchId) {
       setSelectedMatchId(initialMatchId);
@@ -63,16 +42,13 @@ export function OrganiserPanel({
       onClearInitialMatch();
     }
   }, [initialMatchId]);
-
   useEffect(() => {
     getBallQueue().then((q) => setQueueCount(q.length));
   }, [selectedMatchId, online]);
-
-  function flash(msg: string) {
+  function flash(msg) {
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? "" : cur)), 2800);
+    setTimeout(() => setToast((cur) => cur === msg ? "" : cur), 2800);
   }
-
   async function syncNow() {
     if (!organiserCode || syncing) return;
     setSyncing(true);
@@ -89,60 +65,50 @@ export function OrganiserPanel({
       setSyncing(false);
     }
   }
-
   useEffect(() => {
     if (online && queueCount > 0 && organiserCode) {
       syncNow();
     }
   }, [online]);
-
   if (creating) {
-    return (
-      <NewMatchWizard
-        players={players}
-        organiserCode={organiserCode}
-        onCancel={() => setCreating(false)}
-        onCreated={(id) => {
-          setCreating(false);
-          setSelectedMatchId(id);
-          onRefreshAll();
-          flash("Match created!");
-        }}
-      />
-    );
+    return <NewMatchWizard
+      players={players}
+      organiserCode={organiserCode}
+      onCancel={() => setCreating(false)}
+      onCreated={(id) => {
+        setCreating(false);
+        setSelectedMatchId(id);
+        onRefreshAll();
+        flash("Match created!");
+      }}
+    />;
   }
-
   if (selectedMatchId) {
-    return (
-      <>
+    return <>
         {toast && <div className="toast-banner">{toast}</div>}
         <MatchWorkbench
-          matchId={selectedMatchId}
-          players={players}
-          organiserCode={organiserCode}
-          socket={socket}
-          online={online}
-          queueCount={queueCount}
-          syncing={syncing}
-          onQueueCountChange={setQueueCount}
-          onSyncNow={syncNow}
-          onFlash={flash}
-          onBack={() => {
-            setSelectedMatchId(null);
-            onRefreshAll();
-          }}
-          onOpenScorecard={onOpenScorecard}
-          onRefreshAll={onRefreshAll}
-        />
-      </>
-    );
+      matchId={selectedMatchId}
+      players={players}
+      organiserCode={organiserCode}
+      socket={socket}
+      online={online}
+      queueCount={queueCount}
+      syncing={syncing}
+      onQueueCountChange={setQueueCount}
+      onSyncNow={syncNow}
+      onFlash={flash}
+      onBack={() => {
+        setSelectedMatchId(null);
+        onRefreshAll();
+      }}
+      onOpenScorecard={onOpenScorecard}
+      onRefreshAll={onRefreshAll}
+    />
+      </>;
   }
-
   const liveOrScheduled = matches.filter((m) => m.status === "LIVE" || m.status === "SCHEDULED");
   const past = matches.filter((m) => m.status === "COMPLETED" || m.status === "CANCELLED");
-
-  return (
-    <>
+  return <>
       {toast && <div className="toast-banner">{toast}</div>}
       <div className="title-row">
         <div>
@@ -154,15 +120,13 @@ export function OrganiserPanel({
         </button>
       </div>
 
-      {queueCount > 0 && (
-        <div className="sync-banner">
+      {queueCount > 0 && <div className="sync-banner">
           <CloudOff size={15} />
           <span>{queueCount} offline ball{queueCount === 1 ? "" : "s"} queued</span>
           <button type="button" onClick={syncNow} disabled={!online || syncing}>
             <RefreshCw size={13} className={syncing ? "spin" : ""} /> Sync
           </button>
-        </div>
-      )}
+        </div>}
 
       <button type="button" className="primary-cta" onClick={() => setCreating(true)}>
         <Plus size={18} /> Create New Match
@@ -170,11 +134,7 @@ export function OrganiserPanel({
 
       <section className="section-card">
         <h2>Live & Upcoming Matches ({liveOrScheduled.length})</h2>
-        {liveOrScheduled.length === 0 ? (
-          <p className="empty-sm">No active matches. Tap "Create New Match" to start scoring.</p>
-        ) : (
-          liveOrScheduled.map((m) => (
-            <button key={m.id} type="button" className="org-match-row" onClick={() => setSelectedMatchId(m.id)}>
+        {liveOrScheduled.length === 0 ? <p className="empty-sm">No active matches. Tap "Create New Match" to start scoring.</p> : liveOrScheduled.map((m) => <button key={m.id} type="button" className="org-match-row" onClick={() => setSelectedMatchId(m.id)}>
               <div>
                 <div className="org-match-head">
                   <span className={`status-badge status-${m.status.toLowerCase()}`}>{m.status}</span>
@@ -184,18 +144,12 @@ export function OrganiserPanel({
                 <small>{formatShortDate(m.matchDate)} · {m.oversLimit} ov · {m.venue || "Local Ground"}</small>
               </div>
               <span className="org-go">Score ›</span>
-            </button>
-          ))
-        )}
+            </button>)}
       </section>
 
       <section className="section-card">
         <h2>Past & Cancelled Matches ({past.length})</h2>
-        {past.length === 0 ? (
-          <p className="empty-sm">Completed and cancelled matches appear here for editing or summary overrides.</p>
-        ) : (
-          past.map((m) => (
-            <button key={m.id} type="button" className="org-match-row" onClick={() => setSelectedMatchId(m.id)}>
+        {past.length === 0 ? <p className="empty-sm">Completed and cancelled matches appear here for editing or summary overrides.</p> : past.map((m) => <button key={m.id} type="button" className="org-match-row" onClick={() => setSelectedMatchId(m.id)}>
               <div>
                 <div className="org-match-head">
                   <span className={`status-badge status-${m.status.toLowerCase()}`}>{m.status}</span>
@@ -205,109 +159,85 @@ export function OrganiserPanel({
                 <small>{formatShortDate(m.matchDate)} · {m.result || m.suggestedResult || `${m.oversLimit} ov`}</small>
               </div>
               <span className="org-go">Edit ›</span>
-            </button>
-          ))
-        )}
+            </button>)}
       </section>
 
       <p className="note-line">
         Seamless handover: Anyone with the organiser code can immediately open any match and continue scoring.
       </p>
-    </>
-  );
+    </>;
 }
-
-// ─── New Match Wizard ──────────────────────────────────────────────────────
-
 function NewMatchWizard({
   players,
   organiserCode,
   onCancel,
   onCreated
-}: {
-  players: Player[];
-  organiserCode: string | null;
-  onCancel: () => void;
-  onCreated: (matchId: string) => void;
 }) {
-  const [matchType, setMatchType] = useState<MatchType>("TEAM");
+  const [matchType, setMatchType] = useState("TEAM");
   const [name, setName] = useState("");
   const [venue, setVenue] = useState("");
   const [oversLimit, setOversLimit] = useState(6);
-  const [matchDate, setMatchDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [illegalRule, setIllegalRule] = useState<IllegalRule>("EVERY");
+  const [matchDate, setMatchDate] = useState(() => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+  const [illegalRule, setIllegalRule] = useState("EVERY");
   const [lastManBatting, setLastManBatting] = useState(true);
-  const [tossWinner, setTossWinner] = useState<"TEAM_0" | "TEAM_1" | "">("TEAM_0");
-  const [tossDecision, setTossDecision] = useState<"BAT" | "BOWL">("BAT");
+  const [tossWinner, setTossWinner] = useState("TEAM_0");
+  const [tossDecision, setTossDecision] = useState("BAT");
   const [startLive, setStartLive] = useState(true);
-
   const [teamAName, setTeamAName] = useState("Team A");
   const [teamAShort, setTeamAShort] = useState("TA");
   const [teamBName, setTeamBName] = useState("Team B");
   const [teamBShort, setTeamBShort] = useState("TB");
-  const [teamAIds, setTeamAIds] = useState<string[]>([]);
-  const [teamBIds, setTeamBIds] = useState<string[]>([]);
+  const [teamAIds, setTeamAIds] = useState([]);
+  const [teamBIds, setTeamBIds] = useState([]);
   const [teamAGuests, setTeamAGuests] = useState(0);
   const [teamBGuests, setTeamBGuests] = useState(0);
-
-  const [indivIds, setIndivIds] = useState<string[]>([]);
+  const [indivIds, setIndivIds] = useState([]);
   const [indivGuests, setIndivGuests] = useState(0);
-
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  function assignPlayer(id: string, target: "A" | "B" | "NONE") {
+  function assignPlayer(id, target) {
     setTeamAIds((prev) => prev.filter((x) => x !== id));
     setTeamBIds((prev) => prev.filter((x) => x !== id));
     if (target === "A") setTeamAIds((prev) => [...prev, id]);
     if (target === "B") setTeamBIds((prev) => [...prev, id]);
   }
-
-  function toggleIndiv(id: string) {
-    setIndivIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  function toggleIndiv(id) {
+    setIndivIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   }
-
-  async function submit(e: React.FormEvent) {
+  async function submit(e) {
     e.preventDefault();
-    const finalName =
-      name.trim() ||
-      (matchType === "TEAM" ? `${teamAName.trim() || "Team A"} vs ${teamBName.trim() || "Team B"}` : "Gully Individual Match");
-
+    const finalName = name.trim() || (matchType === "TEAM" ? `${teamAName.trim() || "Team A"} vs ${teamBName.trim() || "Team B"}` : "Gully Individual Match");
     setSaving(true);
     setError("");
     try {
-      const body =
-        matchType === "TEAM"
-          ? {
-              name: finalName,
-              matchType,
-              venue: venue.trim() || null,
-              oversLimit,
-              matchDate,
-              illegalRule,
-              lastManBatting,
-              tossWinnerId: tossWinner || null,
-              tossDecision,
-              startLive,
-              teams: [
-                { name: teamAName.trim() || "Team A", shortName: teamAShort.trim() || "TA", playerIds: teamAIds, guestCount: teamAGuests },
-                { name: teamBName.trim() || "Team B", shortName: teamBShort.trim() || "TB", playerIds: teamBIds, guestCount: teamBGuests }
-              ]
-            }
-          : {
-              name: finalName,
-              matchType,
-              venue: venue.trim() || null,
-              oversLimit,
-              matchDate,
-              illegalRule,
-              lastManBatting: false,
-              startLive,
-              playerIds: indivIds,
-              guestCount: indivGuests
-            };
-
-      const created = await apiFetch<MatchDetailData>("/api/matches", {
+      const body = matchType === "TEAM" ? {
+        name: finalName,
+        matchType,
+        venue: venue.trim() || null,
+        oversLimit,
+        matchDate,
+        illegalRule,
+        lastManBatting,
+        tossWinnerId: tossWinner || null,
+        tossDecision,
+        startLive,
+        teams: [
+          { name: teamAName.trim() || "Team A", shortName: teamAShort.trim() || "TA", playerIds: teamAIds, guestCount: teamAGuests },
+          { name: teamBName.trim() || "Team B", shortName: teamBShort.trim() || "TB", playerIds: teamBIds, guestCount: teamBGuests }
+        ]
+      } : {
+        name: finalName,
+        matchType,
+        venue: venue.trim() || null,
+        oversLimit,
+        matchDate,
+        illegalRule,
+        lastManBatting: false,
+        startLive,
+        playerIds: indivIds,
+        guestCount: indivGuests
+      };
+      const created = await apiFetch("/api/matches", {
         method: "POST",
         organiserCode,
         body: JSON.stringify(body)
@@ -319,9 +249,7 @@ function NewMatchWizard({
       setSaving(false);
     }
   }
-
-  return (
-    <form className="detail-page" onSubmit={submit}>
+  return <form className="detail-page" onSubmit={submit}>
       <div className="detail-topbar">
         <button type="button" className="text-btn" onClick={onCancel}>
           <ArrowLeft size={17} /> Back
@@ -340,30 +268,28 @@ function NewMatchWizard({
           </button>
         </div>
         <p className="empty-sm">
-          {matchType === "TEAM"
-            ? "Split players into 2 teams with innings, toss, target, and optional Last Man Batting."
-            : "Everyone plays free-for-all. Pick current batter & bowler manually each turn."}
+          {matchType === "TEAM" ? "Split players into 2 teams with innings, toss, target, and optional Last Man Batting." : "Everyone plays free-for-all. Pick current batter & bowler manually each turn."}
         </p>
 
         <label className="field-label">Match Name</label>
         <input
-          className="form-input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={matchType === "TEAM" ? "e.g. Sunday Morning Showdown" : "e.g. Evening Single-Wicket"}
-        />
+    className="form-input"
+    value={name}
+    onChange={(e) => setName(e.target.value)}
+    placeholder={matchType === "TEAM" ? "e.g. Sunday Morning Showdown" : "e.g. Evening Single-Wicket"}
+  />
 
         <div className="form-row-2">
           <div>
             <label className="field-label">Overs</label>
             <input
-              className="form-input"
-              type="number"
-              min={1}
-              max={50}
-              value={oversLimit}
-              onChange={(e) => setOversLimit(Math.max(1, Number(e.target.value) || 6))}
-            />
+    className="form-input"
+    type="number"
+    min={1}
+    max={50}
+    value={oversLimit}
+    onChange={(e) => setOversLimit(Math.max(1, Number(e.target.value) || 6))}
+  />
           </div>
           <div>
             <label className="field-label">Date</label>
@@ -380,32 +306,30 @@ function NewMatchWizard({
         <label className="field-label">Wide / No-Ball Scoring Rule</label>
         <div className="radio-stack">
           <button
-            type="button"
-            className={`rule-option ${illegalRule === "EVERY" ? "active" : ""}`}
-            onClick={() => setIllegalRule("EVERY")}
-          >
+    type="button"
+    className={`rule-option ${illegalRule === "EVERY" ? "active" : ""}`}
+    onClick={() => setIllegalRule("EVERY")}
+  >
             <strong>Option A: Every WD/NB = +1 run</strong>
             <small>Standard rule — every wide or no-ball awards 1 run and is re-bowled.</small>
           </button>
           <button
-            type="button"
-            className={`rule-option ${illegalRule === "AFTER_THIRD" ? "active" : ""}`}
-            onClick={() => setIllegalRule("AFTER_THIRD")}
-          >
+    type="button"
+    className={`rule-option ${illegalRule === "AFTER_THIRD" ? "active" : ""}`}
+    onClick={() => setIllegalRule("AFTER_THIRD")}
+  >
             <strong>Option B: Run only after 3rd WD/NB in an over</strong>
             <small>First 3 illegal balls in an over are free re-bowls (0 run); 4th+ gives +1 run.</small>
           </button>
         </div>
 
-        {matchType === "TEAM" && (
-          <label className="toggle-row">
+        {matchType === "TEAM" && <label className="toggle-row">
             <span>
               <strong>Last Man Batting</strong>
               <small>Allow the final remaining batter to bat alone</small>
             </span>
             <input type="checkbox" checked={lastManBatting} onChange={(e) => setLastManBatting(e.target.checked)} />
-          </label>
-        )}
+          </label>}
 
         <label className="toggle-row">
           <span>
@@ -416,8 +340,7 @@ function NewMatchWizard({
         </label>
       </section>
 
-      {matchType === "TEAM" ? (
-        <>
+      {matchType === "TEAM" ? <>
           <section className="section-card">
             <h2>Teams & Toss</h2>
             <div className="form-row-2">
@@ -444,7 +367,7 @@ function NewMatchWizard({
             <div className="form-row-2">
               <div>
                 <label className="field-label">Toss Winner</label>
-                <select className="form-input" value={tossWinner} onChange={(e) => setTossWinner(e.target.value as "TEAM_0" | "TEAM_1" | "")}>
+                <select className="form-input" value={tossWinner} onChange={(e) => setTossWinner(e.target.value)}>
                   <option value="TEAM_0">{teamAName || "Team A"}</option>
                   <option value="TEAM_1">{teamBName || "Team B"}</option>
                   <option value="">Skip for now</option>
@@ -452,7 +375,7 @@ function NewMatchWizard({
               </div>
               <div>
                 <label className="field-label">Elected To</label>
-                <select className="form-input" value={tossDecision} onChange={(e) => setTossDecision(e.target.value as "BAT" | "BOWL")}>
+                <select className="form-input" value={tossDecision} onChange={(e) => setTossDecision(e.target.value)}>
                   <option value="BAT">Bat First</option>
                   <option value="BOWL">Bowl First</option>
                 </select>
@@ -468,33 +391,31 @@ function NewMatchWizard({
             <p className="empty-sm">Tap A or B to assign each player. You can always edit squads later.</p>
             <div className="assign-list">
               {players.map((p) => {
-                const inA = teamAIds.includes(p.id);
-                const inB = teamBIds.includes(p.id);
-                return (
-                  <div key={p.id} className="assign-row">
+    const inA = teamAIds.includes(p.id);
+    const inB = teamBIds.includes(p.id);
+    return <div key={p.id} className="assign-row">
                     <div>
                       <strong>{p.nickname}</strong>
                       {p.nickname !== p.fullName && <small>{p.fullName}</small>}
                     </div>
                     <div className="assign-btns">
                       <button
-                        type="button"
-                        className={inA ? "team-pick active-a" : "team-pick"}
-                        onClick={() => assignPlayer(p.id, inA ? "NONE" : "A")}
-                      >
+      type="button"
+      className={inA ? "team-pick active-a" : "team-pick"}
+      onClick={() => assignPlayer(p.id, inA ? "NONE" : "A")}
+    >
                         A
                       </button>
                       <button
-                        type="button"
-                        className={inB ? "team-pick active-b" : "team-pick"}
-                        onClick={() => assignPlayer(p.id, inB ? "NONE" : "B")}
-                      >
+      type="button"
+      className={inB ? "team-pick active-b" : "team-pick"}
+      onClick={() => assignPlayer(p.id, inB ? "NONE" : "B")}
+    >
                         B
                       </button>
                     </div>
-                  </div>
-                );
-              })}
+                  </div>;
+  })}
             </div>
             <div className="form-row-2" style={{ marginTop: 12 }}>
               <div>
@@ -507,9 +428,7 @@ function NewMatchWizard({
               </div>
             </div>
           </section>
-        </>
-      ) : (
-        <section className="section-card">
+        </> : <section className="section-card">
           <div className="row-between">
             <h2>Select Players ({indivIds.length + indivGuests})</h2>
             <button type="button" className="text-btn-sm" onClick={() => setIndivIds(indivIds.length === players.length ? [] : players.map((p) => p.id))}>
@@ -518,35 +437,28 @@ function NewMatchWizard({
           </div>
           <div className="chip-picker">
             {players.map((p) => {
-              const selected = indivIds.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`pick-chip ${selected ? "selected" : ""}`}
-                  onClick={() => toggleIndiv(p.id)}
-                >
+    const selected = indivIds.includes(p.id);
+    return <button
+      key={p.id}
+      type="button"
+      className={`pick-chip ${selected ? "selected" : ""}`}
+      onClick={() => toggleIndiv(p.id)}
+    >
                   {p.nickname}
-                </button>
-              );
-            })}
+                </button>;
+  })}
           </div>
           <label className="field-label" style={{ marginTop: 12 }}>Unknown / Guest Players (Unknown 1, 2...)</label>
           <input className="form-input" type="number" min={0} max={15} value={indivGuests} onChange={(e) => setIndivGuests(Math.max(0, Number(e.target.value) || 0))} />
-        </section>
-      )}
+        </section>}
 
       {error && <p className="error-text" style={{ padding: "0 4px" }}>{error}</p>}
 
       <button className="primary-cta" type="submit" disabled={saving}>
-        {saving ? "Creating match…" : "Create Match & Open Scoring Pad"}
+        {saving ? "Creating match\u2026" : "Create Match & Open Scoring Pad"}
       </button>
-    </form>
-  );
+    </form>;
 }
-
-// ─── Match Workbench (Scoring + Summary Override + Manage) ────────────────
-
 function MatchWorkbench({
   matchId,
   players,
@@ -561,39 +473,23 @@ function MatchWorkbench({
   onBack,
   onOpenScorecard,
   onRefreshAll
-}: {
-  matchId: string;
-  players: Player[];
-  organiserCode: string | null;
-  socket: Socket;
-  online: boolean;
-  queueCount: number;
-  syncing: boolean;
-  onQueueCountChange: (n: number) => void;
-  onSyncNow: () => void;
-  onFlash: (msg: string) => void;
-  onBack: () => void;
-  onOpenScorecard: (id: string) => void;
-  onRefreshAll: () => void;
 }) {
-  const [match, setMatch] = useState<MatchDetailData | null>(null);
+  const [match, setMatch] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<"score" | "summary" | "manage">("score");
-
+  const [mode, setMode] = useState("score");
   async function loadMatch() {
     try {
-      const data = await apiFetch<MatchDetailData>(`/api/matches/${matchId}`);
+      const data = await apiFetch(`/api/matches/${matchId}`);
       setMatch(data);
     } finally {
       setLoading(false);
     }
   }
-
   useEffect(() => {
     setLoading(true);
     loadMatch();
     socket.emit("match:join", matchId);
-    const onUpdated = (payload: { matchId?: string; deleted?: boolean }) => {
+    const onUpdated = (payload) => {
       if (payload?.matchId !== matchId) return;
       if (payload.deleted) {
         onBack();
@@ -609,11 +505,8 @@ function MatchWorkbench({
       socket.off("players:changed", loadMatch);
     };
   }, [matchId]);
-
   if (loading || !match) return <div className="loading">Loading match controls…</div>;
-
-  return (
-    <div className="detail-page">
+  return <div className="detail-page">
       <div className="detail-topbar">
         <button type="button" className="text-btn" onClick={onBack}>
           <ArrowLeft size={17} /> Hub
@@ -623,15 +516,13 @@ function MatchWorkbench({
         </button>
       </div>
 
-      {queueCount > 0 && (
-        <div className="sync-banner">
+      {queueCount > 0 && <div className="sync-banner">
           <CloudOff size={15} />
           <span>{queueCount} queued offline</span>
           <button type="button" onClick={onSyncNow} disabled={!online || syncing}>
             <RefreshCw size={13} className={syncing ? "spin" : ""} /> Sync now
           </button>
-        </div>
-      )}
+        </div>}
 
       <div className="subtabs">
         <button type="button" className={mode === "score" ? "active" : ""} onClick={() => setMode("score")}>
@@ -645,45 +536,35 @@ function MatchWorkbench({
         </button>
       </div>
 
-      {mode === "score" && (
-        <ScoringPad
-          match={match}
-          organiserCode={organiserCode}
-          online={online}
-          onQueueCountChange={onQueueCountChange}
-          onReload={loadMatch}
-          onFlash={onFlash}
-          onRefreshAll={onRefreshAll}
-        />
-      )}
-      {mode === "summary" && (
-        <SummaryOverrideTab
-          match={match}
-          allPlayers={players}
-          organiserCode={organiserCode}
-          onReload={loadMatch}
-          onFlash={onFlash}
-        />
-      )}
-      {mode === "manage" && (
-        <MatchAdminTab
-          match={match}
-          allPlayers={players}
-          organiserCode={organiserCode}
-          onReload={loadMatch}
-          onFlash={onFlash}
-          onDeleted={() => {
-            onRefreshAll();
-            onBack();
-          }}
-        />
-      )}
-    </div>
-  );
+      {mode === "score" && <ScoringPad
+    match={match}
+    organiserCode={organiserCode}
+    online={online}
+    onQueueCountChange={onQueueCountChange}
+    onReload={loadMatch}
+    onFlash={onFlash}
+    onRefreshAll={onRefreshAll}
+  />}
+      {mode === "summary" && <SummaryOverrideTab
+    match={match}
+    allPlayers={players}
+    organiserCode={organiserCode}
+    onReload={loadMatch}
+    onFlash={onFlash}
+  />}
+      {mode === "manage" && <MatchAdminTab
+    match={match}
+    allPlayers={players}
+    organiserCode={organiserCode}
+    onReload={loadMatch}
+    onFlash={onFlash}
+    onDeleted={() => {
+      onRefreshAll();
+      onBack();
+    }}
+  />}
+    </div>;
 }
-
-// ─── Ball-by-Ball Scoring Pad ──────────────────────────────────────────────
-
 function ScoringPad({
   match,
   organiserCode,
@@ -692,51 +573,31 @@ function ScoringPad({
   onReload,
   onFlash,
   onRefreshAll
-}: {
-  match: MatchDetailData;
-  organiserCode: string | null;
-  online: boolean;
-  onQueueCountChange: (n: number) => void;
-  onReload: () => void;
-  onFlash: (msg: string) => void;
-  onRefreshAll: () => void;
 }) {
   const sc = match.scorecard;
   const inn = sc.innings.find((i) => i.innings === sc.currentInnings) || sc.innings[0];
-
-  const [strikerId, setStrikerId] = useState<string>("");
-  const [nonStrikerId, setNonStrikerId] = useState<string>("");
-  const [bowlerId, setBowlerId] = useState<string>("");
+  const [strikerId, setStrikerId] = useState("");
+  const [nonStrikerId, setNonStrikerId] = useState("");
+  const [bowlerId, setBowlerId] = useState("");
   const [sending, setSending] = useState(false);
-
-  const [extraModal, setExtraModal] = useState<"WIDE" | "NO_BALL" | null>(null);
+  const [extraModal, setExtraModal] = useState(null);
   const [wicketModal, setWicketModal] = useState(false);
   const [endModal, setEndModal] = useState(false);
-
-  // Sync suggested striker/non-striker/bowler when scorecard updates
   useEffect(() => {
     setStrikerId((prev) => inn.activeStrikerId || prev);
     setNonStrikerId((prev) => inn.activeNonStrikerId || prev);
     setBowlerId((prev) => inn.activeBowlerId || prev);
   }, [inn.activeStrikerId, inn.activeNonStrikerId, inn.activeBowlerId, inn.innings]);
-
   const battingSquad = useMemo(() => {
     if (match.matchType === "INDIVIDUAL") return match.squads;
-    return inn.battingTeamId
-      ? match.squads.filter((s) => s.teamId === inn.battingTeamId)
-      : match.squads;
+    return inn.battingTeamId ? match.squads.filter((s) => s.teamId === inn.battingTeamId) : match.squads;
   }, [match, inn.battingTeamId]);
-
   const bowlingSquad = useMemo(() => {
     if (match.matchType === "INDIVIDUAL") return match.squads;
-    return inn.bowlingTeamId
-      ? match.squads.filter((s) => s.teamId === inn.bowlingTeamId)
-      : match.squads;
+    return inn.bowlingTeamId ? match.squads.filter((s) => s.teamId === inn.bowlingTeamId) : match.squads;
   }, [match, inn.bowlingTeamId]);
-
   const allFielders = bowlingSquad.length > 0 ? bowlingSquad : match.squads;
-
-  async function sendBall(body: Record<string, unknown>, label: string) {
+  async function sendBall(body, label) {
     if (sending) return;
     setSending(true);
     const clientBallId = crypto.randomUUID();
@@ -748,7 +609,6 @@ function ScoringPad({
       bowlerId: bowlerId || null,
       ...body
     };
-
     try {
       if (!online) throw new Error("OFFLINE");
       await apiFetch(`/api/matches/${match.id}/balls`, {
@@ -759,12 +619,11 @@ function ScoringPad({
       onFlash(`Recorded: ${label}`);
       onReload();
     } catch (err) {
-      const isNetworkErr =
-        !online || (err instanceof Error && (err.message === "OFFLINE" || /fetch|network/i.test(err.message)));
+      const isNetworkErr = !online || err instanceof Error && (err.message === "OFFLINE" || /fetch|network/i.test(err.message));
       if (isNetworkErr) {
         const q = await enqueueBall(match.id, payload);
         onQueueCountChange(q.length);
-        onFlash(`Offline — queued ${label}`);
+        onFlash(`Offline \u2014 queued ${label}`);
       } else {
         onFlash(err instanceof Error ? err.message : "Could not record ball");
       }
@@ -772,7 +631,6 @@ function ScoringPad({
       setSending(false);
     }
   }
-
   async function undoLast() {
     if (sending) return;
     setSending(true);
@@ -790,14 +648,12 @@ function ScoringPad({
       setSending(false);
     }
   }
-
   function swapStrike() {
     const tmp = strikerId;
     setStrikerId(nonStrikerId);
     setNonStrikerId(tmp);
     onFlash("Swapped strike");
   }
-
   async function startSecondInnings() {
     try {
       await apiFetch(`/api/matches/${match.id}/innings`, {
@@ -814,13 +670,10 @@ function ScoringPad({
       onFlash(err instanceof Error ? err.message : "Failed to switch innings");
     }
   }
-
   const strikerStats = inn.batting.find((b) => b.playerId === strikerId);
   const nonStrikerStats = inn.batting.find((b) => b.playerId === nonStrikerId);
   const bowlerStats = inn.bowling.find((b) => b.playerId === bowlerId);
-
-  return (
-    <>
+  return <>
       <section className="scoreboard compact-sb">
         <div className="scoreboard-meta">
           <span className={`status-badge status-${match.status.toLowerCase()}`}>{match.status}</span>
@@ -830,9 +683,7 @@ function ScoringPad({
           <div>
             <strong className="tabular">{inn.runs}/{inn.wickets}</strong>
             <small>
-              {sc.target !== null && inn.innings === 2
-                ? `Target ${sc.target} · Need ${sc.runsNeeded ?? 0} off ${sc.ballsRemaining ?? 0}b`
-                : `${match.oversLimit} overs match`}
+              {sc.target !== null && inn.innings === 2 ? `Target ${sc.target} \xB7 Need ${sc.runsNeeded ?? 0} off ${sc.ballsRemaining ?? 0}b` : `${match.oversLimit} overs match`}
             </small>
           </div>
           <div className="overs tabular">
@@ -842,121 +693,109 @@ function ScoringPad({
         </div>
       </section>
 
-      {/* Active Batter / Bowler Selectors */}
+      {
+    /* Active Batter / Bowler Selectors */
+  }
       <section className="section-card compact-card">
         <div className="selector-grid">
           <div>
             <label className="field-label-xs">
               {match.matchType === "TEAM" ? "Striker *" : "Current Batter"}
-              {strikerStats ? ` · ${strikerStats.runs}(${strikerStats.balls})` : ""}
+              {strikerStats ? ` \xB7 ${strikerStats.runs}(${strikerStats.balls})` : ""}
             </label>
             <select className="form-input-sm" value={strikerId} onChange={(e) => setStrikerId(e.target.value)}>
               <option value="">Select batter…</option>
-              {battingSquad.map((s) => (
-                <option key={s.playerId} value={s.playerId}>
+              {battingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
                   {s.player.nickname}{inn.dismissedIds.includes(s.playerId) ? " (out)" : ""}
-                </option>
-              ))}
+                </option>)}
             </select>
           </div>
 
-          {match.matchType === "TEAM" && (
-            <div>
+          {match.matchType === "TEAM" && <div>
               <label className="field-label-xs">
                 Non-Striker
-                {nonStrikerStats ? ` · ${nonStrikerStats.runs}(${nonStrikerStats.balls})` : ""}
+                {nonStrikerStats ? ` \xB7 ${nonStrikerStats.runs}(${nonStrikerStats.balls})` : ""}
               </label>
               <select className="form-input-sm" value={nonStrikerId} onChange={(e) => setNonStrikerId(e.target.value)}>
                 <option value="">Select…</option>
-                {battingSquad.map((s) => (
-                  <option key={s.playerId} value={s.playerId}>
+                {battingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
                     {s.player.nickname}{inn.dismissedIds.includes(s.playerId) ? " (out)" : ""}
-                  </option>
-                ))}
+                  </option>)}
               </select>
-            </div>
-          )}
+            </div>}
 
           <div>
             <label className="field-label-xs">
               Bowler
-              {bowlerStats ? ` · ${bowlerStats.wickets}/${bowlerStats.runsConceded} (${bowlerStats.overs})` : ""}
+              {bowlerStats ? ` \xB7 ${bowlerStats.wickets}/${bowlerStats.runsConceded} (${bowlerStats.overs})` : ""}
             </label>
             <select className="form-input-sm" value={bowlerId} onChange={(e) => setBowlerId(e.target.value)}>
               <option value="">Select bowler…</option>
-              {bowlingSquad.map((s) => (
-                <option key={s.playerId} value={s.playerId}>{s.player.nickname}</option>
-              ))}
+              {bowlingSquad.map((s) => <option key={s.playerId} value={s.playerId}>{s.player.nickname}</option>)}
             </select>
           </div>
         </div>
       </section>
 
-      {/* Current Over Strip */}
+      {
+    /* Current Over Strip */
+  }
       <section className="section-card compact-card">
         <div className="row-between">
           <span className="eyebrow">OVER {inn.currentOver.overNumber} ({inn.currentOver.legalBallsInOver}/6)</span>
           <span className={`mini-badge ${inn.currentOver.nextIllegalGivesRun ? "badge-warn" : ""}`}>
-            {sc.illegalRule === "AFTER_THIRD"
-              ? `WD/NB: ${inn.currentOver.illegalBallsInOver}/3 · Next +${inn.currentOver.nextIllegalGivesRun ? 1 : 0}`
-              : "WD/NB: +1 every"}
+            {sc.illegalRule === "AFTER_THIRD" ? `WD/NB: ${inn.currentOver.illegalBallsInOver}/3 \xB7 Next +${inn.currentOver.nextIllegalGivesRun ? 1 : 0}` : "WD/NB: +1 every"}
           </span>
         </div>
         <div className="ball-strip">
-          {inn.currentOver.balls.length === 0 ? (
-            <span className="empty-sm">New over — tap a button below to record ball 1.</span>
-          ) : (
-            inn.currentOver.balls.map((b) => (
-              <span key={b.id} className={`ball-chip ${ballChipClass(b)}`}>
+          {inn.currentOver.balls.length === 0 ? <span className="empty-sm">New over — tap a button below to record ball 1.</span> : inn.currentOver.balls.map((b) => <span key={b.id} className={`ball-chip ${ballChipClass(b)}`}>
                 {b.label}
-              </span>
-            ))
-          )}
+              </span>)}
         </div>
       </section>
 
-      {/* Thumb-Friendly Scoring Buttons */}
+      {
+    /* Thumb-Friendly Scoring Buttons */
+  }
       <section className="section-card">
         <div className="run-grid">
-          {[0, 1, 2, 3, 4, 6].map((r) => (
-            <button
-              key={r}
-              type="button"
-              disabled={sending || match.status === "CANCELLED"}
-              className={`run-btn ${r === 4 ? "btn-four" : r === 6 ? "btn-six" : ""}`}
-              onClick={() => sendBall({ runsBatter: r, isWide: false, isNoBall: false, isWicket: false }, String(r))}
-            >
+          {[0, 1, 2, 3, 4, 6].map((r) => <button
+    key={r}
+    type="button"
+    disabled={sending || match.status === "CANCELLED"}
+    className={`run-btn ${r === 4 ? "btn-four" : r === 6 ? "btn-six" : ""}`}
+    onClick={() => sendBall({ runsBatter: r, isWide: false, isNoBall: false, isWicket: false }, String(r))}
+  >
               <b>{r}</b>
               <small>{r === 0 ? "Dot" : r === 4 ? "Four" : r === 6 ? "Six" : r === 1 ? "Single" : r === 2 ? "Two" : "Three"}</small>
-            </button>
-          ))}
+            </button>)}
         </div>
 
         <div className="pad-actions-row">
           <button
-            type="button"
-            className="run-btn action-extra"
-            disabled={sending || match.status === "CANCELLED"}
-            onClick={() => setExtraModal("WIDE")}
-          >
+    type="button"
+    className="run-btn action-extra"
+    disabled={sending || match.status === "CANCELLED"}
+    onClick={() => setExtraModal("WIDE")}
+  >
             <b>WD</b>
             <small>Wide</small>
           </button>
           <button
-            type="button"
-            className="run-btn action-extra"
-            disabled={sending || match.status === "CANCELLED"}
-            onClick={() => setExtraModal("NO_BALL")}
-          >
+    type="button"
+    className="run-btn action-extra"
+    disabled={sending || match.status === "CANCELLED"}
+    onClick={() => setExtraModal("NO_BALL")}
+  >
             <b>NB</b>
             <small>No Ball</small>
           </button>
           <button
-            type="button"
-            className="run-btn wicket"
-            disabled={sending || match.status === "CANCELLED"}
-            onClick={() => setWicketModal(true)}
-          >
+    type="button"
+    className="run-btn wicket"
+    disabled={sending || match.status === "CANCELLED"}
+    onClick={() => setWicketModal(true)}
+  >
             <b>W</b>
             <small>Wicket</small>
           </button>
@@ -966,29 +805,28 @@ function ScoringPad({
           <button type="button" className="util-btn" onClick={undoLast} disabled={sending}>
             <Undo2 size={16} /> UNDO
           </button>
-          {match.matchType === "TEAM" && (
-            <button type="button" className="util-btn" onClick={swapStrike}>
+          {match.matchType === "TEAM" && <button type="button" className="util-btn" onClick={swapStrike}>
               <ArrowLeftRight size={16} /> SWAP STRIKE
-            </button>
-          )}
+            </button>}
         </div>
       </section>
 
-      {/* Innings / End Match Controls */}
+      {
+    /* Innings / End Match Controls */
+  }
       <div className="pad-footer-btns">
-        {match.matchType === "TEAM" && inn.innings === 1 && (
-          <button type="button" className="secondary-btn" onClick={startSecondInnings}>
+        {match.matchType === "TEAM" && inn.innings === 1 && <button type="button" className="secondary-btn" onClick={startSecondInnings}>
             Start 2nd Innings (Target {inn.runs + 1})
-          </button>
-        )}
+          </button>}
         <button type="button" className="primary-sm" onClick={() => setEndModal(true)}>
           Complete Match / Set Result
         </button>
       </div>
 
-      {/* Wide / No-Ball Extra Sheet */}
-      {extraModal && (
-        <div className="modal-backdrop" onClick={() => setExtraModal(null)}>
+      {
+    /* Wide / No-Ball Extra Sheet */
+  }
+      {extraModal && <div className="modal-backdrop" onClick={() => setExtraModal(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="row-between">
               <span className="eyebrow">ILLEGAL DELIVERY</span>
@@ -996,75 +834,68 @@ function ScoringPad({
             </div>
             <h2>{extraModal === "WIDE" ? "Wide Ball (WD)" : "No Ball (NB)"}</h2>
             <p>
-              {sc.illegalRule === "AFTER_THIRD"
-                ? `Illegal balls this over: ${inn.currentOver.illegalBallsInOver}. This delivery awards +${inn.currentOver.nextIllegalGivesRun ? 1 : 0} penalty run and must be re-bowled.`
-                : "Awards +1 penalty run and must be re-bowled."}
+              {sc.illegalRule === "AFTER_THIRD" ? `Illegal balls this over: ${inn.currentOver.illegalBallsInOver}. This delivery awards +${inn.currentOver.nextIllegalGivesRun ? 1 : 0} penalty run and must be re-bowled.` : "Awards +1 penalty run and must be re-bowled."}
             </p>
             <div className="run-grid">
-              {[0, 1, 2, 3, 4, 6].map((extraBat) => (
-                <button
-                  key={extraBat}
-                  type="button"
-                  className="run-btn"
-                  onClick={() => {
-                    const isWide = extraModal === "WIDE";
-                    const isNoBall = extraModal === "NO_BALL";
-                    sendBall(
-                      {
-                        isWide,
-                        isNoBall,
-                        isWicket: false,
-                        runsBatter: isNoBall ? extraBat : 0,
-                        bonusExtraRuns: isWide ? extraBat : 0
-                      },
-                      `${isWide ? "WD" : "NB"}${extraBat > 0 ? `+${extraBat}` : ""}`
-                    );
-                    setExtraModal(null);
-                  }}
-                >
-                  <b>{extraBat === 0 ? (extraModal === "WIDE" ? "WD" : "NB") : `+${extraBat}`}</b>
+              {[0, 1, 2, 3, 4, 6].map((extraBat) => <button
+    key={extraBat}
+    type="button"
+    className="run-btn"
+    onClick={() => {
+      const isWide = extraModal === "WIDE";
+      const isNoBall = extraModal === "NO_BALL";
+      sendBall(
+        {
+          isWide,
+          isNoBall,
+          isWicket: false,
+          runsBatter: isNoBall ? extraBat : 0,
+          bonusExtraRuns: isWide ? extraBat : 0
+        },
+        `${isWide ? "WD" : "NB"}${extraBat > 0 ? `+${extraBat}` : ""}`
+      );
+      setExtraModal(null);
+    }}
+  >
+                  <b>{extraBat === 0 ? extraModal === "WIDE" ? "WD" : "NB" : `+${extraBat}`}</b>
                   <small>{extraBat === 0 ? "Only" : extraModal === "NO_BALL" ? "Off bat" : "Extras"}</small>
-                </button>
-              ))}
+                </button>)}
             </div>
           </div>
-        </div>
-      )}
+        </div>}
 
-      {/* Wicket Modal (NO LBW) */}
-      {wicketModal && (
-        <WicketModal
-          battingSquad={battingSquad}
-          fieldingSquad={allFielders}
-          defaultBatterId={strikerId}
-          nonStrikerId={nonStrikerId}
-          isTeam={match.matchType === "TEAM"}
-          onClose={() => setWicketModal(false)}
-          onSubmit={(payload, label) => {
-            sendBall(payload, label);
-            setWicketModal(false);
-          }}
-        />
-      )}
+      {
+    /* Wicket Modal (NO LBW) */
+  }
+      {wicketModal && <WicketModal
+    battingSquad={battingSquad}
+    fieldingSquad={allFielders}
+    defaultBatterId={strikerId}
+    nonStrikerId={nonStrikerId}
+    isTeam={match.matchType === "TEAM"}
+    onClose={() => setWicketModal(false)}
+    onSubmit={(payload, label) => {
+      sendBall(payload, label);
+      setWicketModal(false);
+    }}
+  />}
 
-      {/* End Match Modal */}
-      {endModal && (
-        <EndMatchModal
-          match={match}
-          organiserCode={organiserCode}
-          onClose={() => setEndModal(false)}
-          onDone={() => {
-            setEndModal(false);
-            onReload();
-            onRefreshAll();
-            onFlash("Match marked COMPLETED");
-          }}
-        />
-      )}
-    </>
-  );
+      {
+    /* End Match Modal */
+  }
+      {endModal && <EndMatchModal
+    match={match}
+    organiserCode={organiserCode}
+    onClose={() => setEndModal(false)}
+    onDone={() => {
+      setEndModal(false);
+      onReload();
+      onRefreshAll();
+      onFlash("Match marked COMPLETED");
+    }}
+  />}
+    </>;
 }
-
 function WicketModal({
   battingSquad,
   fieldingSquad,
@@ -1073,24 +904,14 @@ function WicketModal({
   isTeam,
   onClose,
   onSubmit
-}: {
-  battingSquad: MatchDetailData["squads"];
-  fieldingSquad: MatchDetailData["squads"];
-  defaultBatterId: string;
-  nonStrikerId: string;
-  isTeam: boolean;
-  onClose: () => void;
-  onSubmit: (payload: Record<string, unknown>, label: string) => void;
 }) {
-  const [dismissalType, setDismissalType] = useState<DismissalType>("BOWLED");
+  const [dismissalType, setDismissalType] = useState("BOWLED");
   const [fielderId, setFielderId] = useState("");
   const [dismissedBatterId, setDismissedBatterId] = useState(defaultBatterId);
   const [runsOnBall, setRunsOnBall] = useState(0);
   const [error, setError] = useState("");
-
-  const selectedOpt = DISMISSAL_OPTIONS.find((d) => d.value === dismissalType)!;
-
-  function confirm() {
+  const selectedOpt = DISMISSAL_OPTIONS.find((d) => d.value === dismissalType);
+  function confirm2() {
     if (selectedOpt.needsFielder && !fielderId) {
       setError(`Please select the fielder for ${selectedOpt.label}`);
       return;
@@ -1108,9 +929,7 @@ function WicketModal({
       runsOnBall > 0 ? `${runsOnBall}+W` : "W"
     );
   }
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
+  return <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-scroll" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <span className="eyebrow">WICKET (NO LBW)</span>
@@ -1119,49 +938,41 @@ function WicketModal({
         <h2>How Out?</h2>
 
         <div className="chip-picker" style={{ marginTop: 10 }}>
-          {DISMISSAL_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`pick-chip ${dismissalType === opt.value ? "selected-danger" : ""}`}
-              onClick={() => {
-                setDismissalType(opt.value);
-                setError("");
-              }}
-            >
+          {DISMISSAL_OPTIONS.map((opt) => <button
+    key={opt.value}
+    type="button"
+    className={`pick-chip ${dismissalType === opt.value ? "selected-danger" : ""}`}
+    onClick={() => {
+      setDismissalType(opt.value);
+      setError("");
+    }}
+  >
               {opt.label}
-            </button>
-          ))}
+            </button>)}
         </div>
 
-        {selectedOpt.needsFielder && (
-          <>
+        {selectedOpt.needsFielder && <>
             <label className="field-label">Select Fielder (for {selectedOpt.label} stat) *</label>
-            <select value={fielderId} onChange={(e) => { setFielderId(e.target.value); setError(""); }}>
+            <select value={fielderId} onChange={(e) => {
+    setFielderId(e.target.value);
+    setError("");
+  }}>
               <option value="">Choose fielder…</option>
-              {fieldingSquad.map((s) => (
-                <option key={s.playerId} value={s.playerId}>
+              {fieldingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
                   {s.player.nickname}{s.player.isGuest ? " (Guest)" : ""}
-                </option>
-              ))}
+                </option>)}
             </select>
-          </>
-        )}
+          </>}
 
-        {dismissalType === "RUN_OUT" && isTeam && (
-          <>
+        {dismissalType === "RUN_OUT" && isTeam && <>
             <label className="field-label">Who Got Run Out?</label>
             <select value={dismissedBatterId} onChange={(e) => setDismissedBatterId(e.target.value)}>
-              {defaultBatterId && (
-                <option value={defaultBatterId}>
+              {defaultBatterId && <option value={defaultBatterId}>
                   Striker — {battingSquad.find((s) => s.playerId === defaultBatterId)?.player.nickname || "Batter"}
-                </option>
-              )}
-              {nonStrikerId && (
-                <option value={nonStrikerId}>
+                </option>}
+              {nonStrikerId && <option value={nonStrikerId}>
                   Non-Striker — {battingSquad.find((s) => s.playerId === nonStrikerId)?.player.nickname || "Non-Striker"}
-                </option>
-              )}
+                </option>}
             </select>
             <label className="field-label">Completed Runs Before Run Out</label>
             <select value={runsOnBall} onChange={(e) => setRunsOnBall(Number(e.target.value))}>
@@ -1170,35 +981,26 @@ function WicketModal({
               <option value={2}>2</option>
               <option value={3}>3</option>
             </select>
-          </>
-        )}
+          </>}
 
         {error && <p className="error-text">{error}</p>}
 
-        <button type="button" className="primary danger-bg" onClick={confirm}>
+        <button type="button" className="primary danger-bg" onClick={confirm2}>
           Confirm Wicket
         </button>
         <button type="button" className="secondary" onClick={onClose}>Cancel</button>
       </div>
-    </div>
-  );
+    </div>;
 }
-
 function EndMatchModal({
   match,
   organiserCode,
   onClose,
   onDone
-}: {
-  match: MatchDetailData;
-  organiserCode: string | null;
-  onClose: () => void;
-  onDone: () => void;
 }) {
   const [result, setResult] = useState(match.result || match.scorecard.suggestedResult || "");
   const [saving, setSaving] = useState(false);
-
-  async function submit(e: React.FormEvent) {
+  async function submit(e) {
     e.preventDefault();
     setSaving(true);
     try {
@@ -1212,9 +1014,7 @@ function EndMatchModal({
       setSaving(false);
     }
   }
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
+  return <div className="modal-backdrop" onClick={onClose}>
       <form className="modal" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <span className="eyebrow">FINISH MATCH</span>
         <h2>Complete Match</h2>
@@ -1222,36 +1022,25 @@ function EndMatchModal({
         <label className="field-label">Match Result Summary</label>
         <input value={result} onChange={(e) => setResult(e.target.value)} placeholder="e.g. Team A won by 12 runs" />
         <button className="primary" type="submit" disabled={saving}>
-          {saving ? "Saving…" : "Mark Completed"}
+          {saving ? "Saving\u2026" : "Mark Completed"}
         </button>
         <button className="secondary" type="button" onClick={onClose}>Cancel</button>
       </form>
-    </div>
-  );
+    </div>;
 }
-
-// ─── Quick Summary Override Tab ────────────────────────────────────────────
-
 function SummaryOverrideTab({
   match,
   allPlayers,
   organiserCode,
   onReload,
   onFlash
-}: {
-  match: MatchDetailData;
-  allPlayers: Player[];
-  organiserCode: string | null;
-  onReload: () => void;
-  onFlash: (msg: string) => void;
 }) {
   const playerOptions = useMemo(() => {
-    const map = new Map<string, Player>();
+    const map = /* @__PURE__ */ new Map();
     for (const s of match.squads) map.set(s.playerId, s.player);
     for (const p of allPlayers) if (!map.has(p.id)) map.set(p.id, p);
     return [...map.values()];
   }, [match.squads, allPlayers]);
-
   const [playerId, setPlayerId] = useState(playerOptions[0]?.id || "");
   const [runs, setRuns] = useState("");
   const [balls, setBalls] = useState("");
@@ -1265,9 +1054,7 @@ function SummaryOverrideTab({
   const [runOuts, setRunOuts] = useState("");
   const [stumpings, setStumpings] = useState("");
   const [saving, setSaving] = useState(false);
-
   const existingOverride = match.overrides.find((o) => o.playerId === playerId);
-
   useEffect(() => {
     const ov = match.overrides.find((o) => o.playerId === playerId);
     setRuns(ov?.runs != null ? String(ov.runs) : "");
@@ -1288,8 +1075,7 @@ function SummaryOverrideTab({
     setRunOuts(ov?.runOuts != null ? String(ov.runOuts) : "");
     setStumpings(ov?.stumpings != null ? String(ov.stumpings) : "");
   }, [playerId, match.overrides]);
-
-  async function save(e: React.FormEvent) {
+  async function save(e) {
     e.preventDefault();
     if (!playerId) return;
     setSaving(true);
@@ -1319,7 +1105,6 @@ function SummaryOverrideTab({
       setSaving(false);
     }
   }
-
   async function clearOverride() {
     if (!playerId) return;
     setSaving(true);
@@ -1328,15 +1113,13 @@ function SummaryOverrideTab({
         method: "DELETE",
         organiserCode
       });
-      onFlash("Cleared override — using ball events");
+      onFlash("Cleared override \u2014 using ball events");
       onReload();
     } finally {
       setSaving(false);
     }
   }
-
-  return (
-    <form className="section-card" onSubmit={save}>
+  return <form className="section-card" onSubmit={save}>
       <h2>Quick Summary Update</h2>
       <p className="empty-sm">
         Directly enter or override a player's match totals (leave blank to keep ball-by-ball values). Overs supports decimals like <code>2.3</code>.
@@ -1345,13 +1128,11 @@ function SummaryOverrideTab({
       <label className="field-label">Select Player</label>
       <select className="form-input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
         {playerOptions.map((p) => {
-          const hasOv = match.overrides.some((o) => o.playerId === p.id);
-          return (
-            <option key={p.id} value={p.id}>
-              {p.nickname} ({p.fullName}){hasOv ? " ★ Edited" : ""}
-            </option>
-          );
-        })}
+    const hasOv = match.overrides.some((o) => o.playerId === p.id);
+    return <option key={p.id} value={p.id}>
+              {p.nickname} ({p.fullName}){hasOv ? " \u2605 Edited" : ""}
+            </option>;
+  })}
       </select>
 
       <div className="override-group-title">Batting</div>
@@ -1386,19 +1167,13 @@ function SummaryOverrideTab({
       </div>
 
       <button className="primary-cta" type="submit" disabled={saving} style={{ marginTop: 14 }}>
-        {saving ? "Saving…" : "Save Summary Override"}
+        {saving ? "Saving\u2026" : "Save Summary Override"}
       </button>
-      {existingOverride && (
-        <button className="danger-outline" type="button" onClick={clearOverride} disabled={saving}>
+      {existingOverride && <button className="danger-outline" type="button" onClick={clearOverride} disabled={saving}>
           Clear Override (Revert to Ball Events)
-        </button>
-      )}
-    </form>
-  );
+        </button>}
+    </form>;
 }
-
-// ─── Match Admin Tab (Edit, Squads, Guests, Cancel, Delete) ────────────────
-
 function MatchAdminTab({
   match,
   allPlayers,
@@ -1406,28 +1181,19 @@ function MatchAdminTab({
   onReload,
   onFlash,
   onDeleted
-}: {
-  match: MatchDetailData;
-  allPlayers: Player[];
-  organiserCode: string | null;
-  onReload: () => void;
-  onFlash: (msg: string) => void;
-  onDeleted: () => void;
 }) {
   const [name, setName] = useState(match.name);
   const [venue, setVenue] = useState(match.venue || "");
   const [oversLimit, setOversLimit] = useState(match.oversLimit);
   const [matchDate, setMatchDate] = useState(new Date(match.matchDate).toISOString().slice(0, 10));
-  const [illegalRule, setIllegalRule] = useState<IllegalRule>(match.illegalRule);
+  const [illegalRule, setIllegalRule] = useState(match.illegalRule);
   const [lastManBatting, setLastManBatting] = useState(match.lastManBatting);
-  const [status, setStatus] = useState<MatchStatus>(match.status);
+  const [status, setStatus] = useState(match.status);
   const [result, setResult] = useState(match.result || "");
-
   const [addPlayerId, setAddPlayerId] = useState("");
   const [addTeamId, setAddTeamId] = useState(match.teams[0]?.id || "");
   const [guestLabel, setGuestLabel] = useState("");
-
-  async function saveDetails(e: React.FormEvent) {
+  async function saveDetails(e) {
     e.preventDefault();
     try {
       await apiFetch(`/api/matches/${match.id}`, {
@@ -1450,7 +1216,6 @@ function MatchAdminTab({
       onFlash(err instanceof Error ? err.message : "Failed to update match");
     }
   }
-
   async function addSquadPlayer() {
     if (!addPlayerId) return;
     await apiFetch(`/api/matches/${match.id}/squad`, {
@@ -1462,7 +1227,6 @@ function MatchAdminTab({
     onFlash("Player added to match");
     onReload();
   }
-
   async function addGuest() {
     await apiFetch(`/api/matches/${match.id}/squad`, {
       method: "POST",
@@ -1470,7 +1234,7 @@ function MatchAdminTab({
       body: JSON.stringify({
         createGuest: true,
         count: 1,
-        label: guestLabel.trim() || undefined,
+        label: guestLabel.trim() || void 0,
         teamId: match.matchType === "TEAM" ? addTeamId || null : null
       })
     });
@@ -1478,30 +1242,24 @@ function MatchAdminTab({
     onFlash("Unknown guest added");
     onReload();
   }
-
-  async function removeSquad(playerId: string) {
+  async function removeSquad(playerId) {
     await apiFetch(`/api/matches/${match.id}/squad/${playerId}`, { method: "DELETE", organiserCode });
     onFlash("Removed from squad");
     onReload();
   }
-
   async function cancelMatch() {
     if (!confirm("Cancel this match? Cancelled matches are excluded from all career stats and leaderboards.")) return;
     await apiFetch(`/api/matches/${match.id}/cancel`, { method: "POST", organiserCode });
     onFlash("Match cancelled");
     onReload();
   }
-
   async function deleteMatch() {
     if (!confirm("Delete this match? It will be hidden from all views and excluded from stats.")) return;
     await apiFetch(`/api/matches/${match.id}`, { method: "DELETE", organiserCode });
     onDeleted();
   }
-
   const unusedPlayers = allPlayers.filter((p) => !match.squads.some((s) => s.playerId === p.id));
-
-  return (
-    <>
+  return <>
       <form className="section-card" onSubmit={saveDetails}>
         <h2>Edit Match Details</h2>
         <label className="field-label">Match Name</label>
@@ -1518,7 +1276,7 @@ function MatchAdminTab({
         <div className="form-row-2">
           <div>
             <label className="field-label">Status</label>
-            <select className="form-input" value={status} onChange={(e) => setStatus(e.target.value as MatchStatus)}>
+            <select className="form-input" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="SCHEDULED">SCHEDULED</option>
               <option value="LIVE">LIVE</option>
               <option value="COMPLETED">COMPLETED</option>
@@ -1527,19 +1285,17 @@ function MatchAdminTab({
           </div>
           <div>
             <label className="field-label">WD/NB Rule</label>
-            <select className="form-input" value={illegalRule} onChange={(e) => setIllegalRule(e.target.value as IllegalRule)}>
+            <select className="form-input" value={illegalRule} onChange={(e) => setIllegalRule(e.target.value)}>
               <option value="EVERY">+1 every WD/NB</option>
               <option value="AFTER_THIRD">+1 after 3rd in over</option>
             </select>
           </div>
         </div>
 
-        {match.matchType === "TEAM" && (
-          <label className="toggle-row">
+        {match.matchType === "TEAM" && <label className="toggle-row">
             <span><strong>Last Man Batting</strong></span>
             <input type="checkbox" checked={lastManBatting} onChange={(e) => setLastManBatting(e.target.checked)} />
-          </label>
-        )}
+          </label>}
 
         <label className="field-label">Result Text</label>
         <input className="form-input" value={result} onChange={(e) => setResult(e.target.value)} placeholder="e.g. Team A won by 2 wickets" />
@@ -1549,14 +1305,12 @@ function MatchAdminTab({
 
       <section className="section-card">
         <h2>Manage Squad & Unknown Guests</h2>
-        {match.matchType === "TEAM" && (
-          <div style={{ marginBottom: 8 }}>
+        {match.matchType === "TEAM" && <div style={{ marginBottom: 8 }}>
             <label className="field-label-xs">Assign new player/guest to team</label>
             <select className="form-input" value={addTeamId} onChange={(e) => setAddTeamId(e.target.value)}>
               {match.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
-          </div>
-        )}
+          </div>}
 
         <div className="inline-add">
           <select className="form-input" value={addPlayerId} onChange={(e) => setAddPlayerId(e.target.value)}>
@@ -1577,9 +1331,8 @@ function MatchAdminTab({
 
         <div className="squad-admin-list">
           {match.squads.map((s) => {
-            const team = match.teams.find((t) => t.id === s.teamId);
-            return (
-              <div key={s.id} className="squad-admin-row">
+    const team = match.teams.find((t) => t.id === s.teamId);
+    return <div key={s.id} className="squad-admin-row">
                 <div>
                   <strong>{s.player.nickname}</strong>
                   {s.player.isGuest && <em className="guest-tag">Guest</em>}
@@ -1588,9 +1341,8 @@ function MatchAdminTab({
                 <button type="button" className="icon-sm-btn danger-text" onClick={() => removeSquad(s.playerId)}>
                   <X size={14} />
                 </button>
-              </div>
-            );
-          })}
+              </div>;
+  })}
         </div>
       </section>
 
@@ -1606,6 +1358,8 @@ function MatchAdminTab({
           </button>
         </div>
       </section>
-    </>
-  );
+    </>;
 }
+export {
+  OrganiserPanel
+};
