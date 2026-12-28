@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum MatchType {
+  TEAM
+  INDIVIDUAL
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum PlayerRole {
+  BATSMAN
+  BOWLER
+  ALL_ROUNDER
+  WICKET_KEEPER
+}
+
+enum TossDecision {
+  BAT
+  BOWL
+}
+
+enum DismissalType {
+  BOWLED
+  CAUGHT
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+  RETIRED
+  OVER_THE_WALL
+}
+
+model Player {
+  id              String                  @id @default(uuid())
+  fullName        String
+  nickname        String
+  role            PlayerRole?
+  photoUrl        String?
+  isGuest         Boolean                 @default(false)
+  guestMatchId    String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  squads          MatchSquad[]
+  ballEvents      BallEvent[]             @relation("EventPlayer")
+  nonStrikerBalls BallEvent[]             @relation("EventNonStriker")
+  dismissedBalls  BallEvent[]             @relation("EventDismissedBatter")
+  bowledEvents    BallEvent[]             @relation("EventBowler")
+  fielderEvents   BallEvent[]             @relation("EventFielder")
+  overrides       PlayerSummaryOverride[]
+
+  @@index([isGuest, guestMatchId])
+}
+
+model Match {
+  id                 String                  @id @default(uuid())
+  matchType          MatchType
+  name               String
+  venue              String?
+  oversLimit         Int
+  matchDate          DateTime
+  status             MatchStatus             @default(SCHEDULED)
+  tossWinnerId       String?
+  tossDecision       TossDecision?
+  firstBattingTeamId String?
+  currentInnings     Int                     @default(1)
+  targetRuns         Int?
+  winnerTeamId       String?
+  lastManBatting     Boolean                 @default(false)
+  illegalRule        String                  @default("EVERY")
+  thirdIllegalOver   Boolean                 @default(false)
+  result             String?
+  notes              String?
+  deletedAt          DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  teams              MatchTeam[]
+  squads             MatchSquad[]
+  ballEvents         BallEvent[]
+  overrides          PlayerSummaryOverride[]
+
+  @@index([deletedAt, status, matchDate])
+}
+
+model MatchTeam {
+  id           String       @id @default(uuid())
+  matchId      String
+  name         String
+  shortName    String
+  battingOrder Int          @default(0)
+  match        Match        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  squads       MatchSquad[]
+}
+
+model MatchSquad {
+  id           String     @id @default(uuid())
+  matchId      String
+  teamId       String?
+  playerId     String
+  battingOrder Int?
+  match        Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team         MatchTeam? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  player       Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+}
+
+model BallEvent {
+  id                String         @id @default(uuid())
+  clientBallId      String         @unique
+  matchId           String
+  innings           Int            @default(1)
+  battingTeamId     String?
+  bowlingTeamId     String?
+  sequence          Int
+  deliveryNo        Int
+  batterId          String?
+  nonStrikerId      String?
+  dismissedBatterId String?
+  bowlerId          String?
+  fielderId         String?
+  runsBatter        Int            @default(0)
+  runsExtra         Int            @default(0)
+  isWide            Boolean        @default(false)
+  isNoBall          Boolean        @default(false)
+  isWicket          Boolean        @default(false)
+  dismissalType     DismissalType?
+  legalBall         Boolean        @default(true)
+  label             String
+  createdAt         DateTime       @default(now())
+  match             Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  batter            Player?        @relation("EventPlayer", fields: [batterId], references: [id], onDelete: SetNull)
+  nonStriker        Player?        @relation("EventNonStriker", fields: [nonStrikerId], references: [id], onDelete: SetNull)
+  dismissedBatter   Player?        @relation("EventDismissedBatter", fields: [dismissedBatterId], references: [id], onDelete: SetNull)
+  bowler            Player?        @relation("EventBowler", fields: [bowlerId], references: [id], onDelete: SetNull)
+  fielder           Player?        @relation("EventFielder", fields: [fielderId], references: [id], onDelete: SetNull)
+
+  @@index([matchId, innings, sequence])
+  @@index([matchId, sequence])
+}
+
+model PlayerSummaryOverride {
+  id           String   @id @default(uuid())
+  matchId      String
+  playerId     String
+  runs         Int?
+  balls        Int?
+  fours        Int?
+  sixes        Int?
+  isOut        Boolean?
+  wickets      Int?
+  overs        Int?
+  oversBalls   Int?
+  runsConceded Int?
+  catches      Int?
+  runOuts      Int?
+  stumpings    Int?
+  notes        String?
+  updatedAt    DateTime @default(now()) @updatedAt
+  match        Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+}

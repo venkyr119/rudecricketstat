@@ -1,0 +1,10 @@
+{
+  "name": "Rude Cricket",
+  "short_name": "Rude Cricket",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090f15",
+  "theme_color": "#0b1118",
+  "description": "Local cricket live scores, history and statistics",
+  "icons": []
+}
