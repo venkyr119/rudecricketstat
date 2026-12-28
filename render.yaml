@@ -2,9 +2,15 @@ services:
   - type: web
     name: rude-cricket
     runtime: node
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci && npx prisma generate && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: 22
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: ORGANISER_CODE
+        sync: false

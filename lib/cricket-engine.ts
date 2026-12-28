@@ -817,7 +817,7 @@ function computeInningsCard(params: {
 
     // Strike rotation on odd batter runs (team mode only makes sense to auto-swap)
     if (match.matchType === "TEAM" && (ev.runsBatter || 0) % 2 === 1 && !ev.isWicket) {
-      const tmp = activeStrikerId;
+      const tmp: string | null = activeStrikerId;
       activeStrikerId = activeNonStrikerId;
       activeNonStrikerId = tmp;
     }
@@ -829,7 +829,7 @@ function computeInningsCard(params: {
         if (bwRow) bwRow.maidens += 1;
       }
       if (match.matchType === "TEAM") {
-        const tmp = activeStrikerId;
+        const tmp: string | null = activeStrikerId;
         activeStrikerId = activeNonStrikerId;
         activeNonStrikerId = tmp;
       }
