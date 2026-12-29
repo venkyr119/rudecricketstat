@@ -794,4 +794,15 @@ io.on("connection", (socket) => {
 const dist = path.resolve(process.cwd(), "dist");
 app.use(express.static(dist));
 app.use((_req, res) => res.sendFile(path.join(dist, "index.html")));
-server.listen(port, () => console.log(`Rude Cricket API running on port ${port}`));
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 125000;
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[Unhandled Rejection]", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Uncaught Exception]", err);
+});
+
+server.listen(port, "0.0.0.0", () => console.log(`Rude Cricket API running on port ${port}`));
