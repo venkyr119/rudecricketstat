@@ -92,11 +92,14 @@ button { cursor: pointer; }
 }
 .icon-sm-btn.danger-text { color: var(--danger); }
 
-.offline-bar, .sync-banner {
+.offline-bar, .sync-banner, .wake-banner {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   background: var(--amber-bg); border-bottom: 1px solid #5f4518;
   color: var(--amber); font-size: 11px; font-weight: 700;
   padding: 7px 14px;
+}
+.wake-banner {
+  background: #10242c; border-bottom: 1px solid #235061; color: #7ad7f0;
 }
 .sync-banner { border: 1px solid #5f4518; border-radius: 10px; margin-bottom: 10px; justify-content: space-between; }
 .sync-banner button {

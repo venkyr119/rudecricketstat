@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch, initials } from "../lib/api";
+import { apiFetch, initials, readCache, writeCache } from "../lib/api";
 function Leaderboards({
   initialVersion,
   onOpenPlayer
@@ -15,22 +15,32 @@ function Leaderboards({
   const [minBalls, setMinBalls] = useState(20);
   const [minWickets, setMinWickets] = useState(3);
   const [minOvers, setMinOvers] = useState(3);
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `rude-cache-stats-v1:${matchType}:${year}:${includeLive ? "live" : "done"}`;
+  const [data, setData] = useState(() => readCache(cacheKey, null));
+  const [loading, setLoading] = useState(() => !readCache(cacheKey, null));
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cached = readCache(cacheKey, null);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const params = new URLSearchParams({ matchType, year });
     if (includeLive) params.set("includeLive", "true");
     apiFetch(`/api/stats?${params.toString()}`).then((res) => {
-      if (active) setData(res);
+      if (active) {
+        setData(res);
+        writeCache(cacheKey, res);
+      }
     }).catch(() => void 0).finally(() => {
       if (active) setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [matchType, year, includeLive, initialVersion]);
+  }, [matchType, year, includeLive, initialVersion, cacheKey]);
   const rows = useMemo(() => {
     const base = (data?.players || []).filter((p) => !p.isGuest);
     if (category === "batting") {

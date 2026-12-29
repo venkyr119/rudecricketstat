@@ -2,20 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { BarChart3, History, Home, Lock, ShieldCheck, UserRound, WifiOff, RefreshCw } from "lucide-react";
 import { get, set } from "idb-keyval";
-import { apiFetch, getStoredOrganiserCode, setStoredOrganiserCode } from "./lib/api";
+import { apiFetch, getStoredOrganiserCode, onServerStatus, readCache, setStoredOrganiserCode, writeCache } from "./lib/api";
 import { flushBallQueue, getBallQueue } from "./lib/offlineQueue";
 import { MatchCard } from "./components/MatchCard";
 import { MatchDetail } from "./components/MatchDetail";
 import { Leaderboards } from "./components/Leaderboards";
 import { PlayersView } from "./components/PlayersView";
 import { OrganiserPanel } from "./components/OrganiserPanel";
+const MATCHES_CACHE_KEY = "rude-cache-matches-v1";
+const PLAYERS_CACHE_KEY = "rude-cache-players-v1";
 const socket = io({ autoConnect: true, reconnection: true });
 function App() {
+  const cachedMatches = readCache(MATCHES_CACHE_KEY, null);
+  const cachedPlayers = readCache(PLAYERS_CACHE_KEY, null);
+  const hasInitialCache = Array.isArray(cachedMatches) || Array.isArray(cachedPlayers);
   const [tab, setTab] = useState("matches");
-  const [matches, setMatches] = useState([]);
-  const [players, setPlayers] = useState([]);
+  const [matches, setMatches] = useState(Array.isArray(cachedMatches) ? cachedMatches : []);
+  const [players, setPlayers] = useState(Array.isArray(cachedPlayers) ? cachedPlayers : []);
   const [dataVersion, setDataVersion] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasInitialCache);
+  const [loadError, setLoadError] = useState("");
+  const [serverStatus, setServerStatus] = useState({ waking: false, attempt: 0 });
   const [selectedMatchId, setSelectedMatchId] = useState(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
   const [organiserMatchId, setOrganiserMatchId] = useState(null);
@@ -34,13 +41,18 @@ function App() {
       ]);
       setMatches(m);
       setPlayers(p);
+      setLoadError("");
       setDataVersion((v) => v + 1);
+      writeCache(MATCHES_CACHE_KEY, m);
+      writeCache(PLAYERS_CACHE_KEY, p);
       await set("rude-cricket-cache-v2", { matches: m, players: p });
-    } catch {
+    } catch (err) {
       const cached = await get("rude-cricket-cache-v2");
       if (cached) {
-        setMatches(cached.matches || []);
-        setPlayers(cached.players || []);
+        setMatches((cur) => cur.length > 0 ? cur : cached.matches || []);
+        setPlayers((cur) => cur.length > 0 ? cur : cached.players || []);
+      } else if (!hasInitialCache && matches.length === 0 && players.length === 0) {
+        setLoadError(err instanceof Error ? err.message : "Could not reach live server");
       }
     } finally {
       setLoading(false);
@@ -68,11 +80,12 @@ function App() {
     }
   }
   useEffect(() => {
+    const unsubStatus = onServerStatus(setServerStatus);
     refresh();
     getStoredOrganiserCode().then(async (saved) => {
       if (!saved) return;
       try {
-        await apiFetch("/api/organiser/verify", { method: "POST", organiserCode: saved });
+        await apiFetch("/api/organiser/verify", { method: "POST", organiserCode: saved, retry: false, trackWake: false });
         setOrganiserCode(saved);
         tryFlushQueue(saved);
       } catch (err) {
@@ -89,7 +102,10 @@ function App() {
     const onChanged = () => scheduleRefresh();
     socket.on("matches:changed", onChanged);
     socket.on("players:changed", onChanged);
-    socket.on("connect", () => scheduleRefresh());
+    socket.on("connect", () => {
+      scheduleRefresh();
+      getStoredOrganiserCode().then((c) => tryFlushQueue(c));
+    });
     const onOnline = () => {
       setOffline(false);
       refresh();
@@ -99,6 +115,7 @@ function App() {
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
+      unsubStatus();
       if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
       socket.off("matches:changed", onChanged);
       socket.off("players:changed", onChanged);
@@ -106,6 +123,13 @@ function App() {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
+  useEffect(() => {
+    if (pendingQueue <= 0 || offline || !organiserCode) return;
+    const timer = window.setInterval(() => {
+      tryFlushQueue(organiserCode);
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [pendingQueue, offline, organiserCode]);
   async function handleUnlock(code) {
     await setStoredOrganiserCode(code);
     setOrganiserCode(code);
@@ -176,6 +200,14 @@ function App() {
         </div>
       </header>
 
+      {!offline && serverStatus.waking && <div className="wake-banner" role="status" aria-live="polite">
+          <RefreshCw size={13} className="spin" />
+          <span>
+            Waking up live server… showing last saved data.
+            {serverStatus.attempt > 0 ? ` (retry ${serverStatus.attempt}/3)` : ""}
+          </span>
+        </div>}
+
       {(offline || pendingQueue > 0) && !selectedMatchId && tab !== "organiser" && <div className="offline-bar">
           {offline ? <WifiOff size={13} /> : <RefreshCw size={13} className={syncingQueue ? "spin" : ""} />}
           <span>
@@ -184,7 +216,13 @@ function App() {
         </div>}
 
       <div className="container">
-        {loading ? <div className="loading">Loading cricket hub…</div> : selectedMatchId ? <MatchDetail
+        {loading ? <div className="loading">Loading cricket hub…</div> : loadError && matches.length === 0 && players.length === 0 ? <div className="section-card empty-hero">
+            <strong>Unable to reach live server</strong>
+            <p>{loadError}</p>
+            <button type="button" className="pill-action" onClick={() => { setLoadError(""); setLoading(true); refresh(); }}>
+              <RefreshCw size={13} /> Retry now
+            </button>
+          </div> : selectedMatchId ? <MatchDetail
     matchId={selectedMatchId}
     socket={socket}
     organiser={organiser}

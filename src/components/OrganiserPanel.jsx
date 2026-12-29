@@ -17,7 +17,7 @@ import {
   DISMISSAL_OPTIONS,
   FIELDING_EVENT_OPTIONS
 } from "../constants";
-import { apiFetch, formatShortDate } from "../lib/api";
+import { apiFetch, formatShortDate, isWakeableError } from "../lib/api";
 import { enqueueBall, flushBallQueue, getBallQueue } from "../lib/offlineQueue";
 import { ballChipClass } from "./MatchCard";
 import { OversComboBox } from "./OversComboBox";
@@ -937,6 +937,8 @@ function ScoringPad({
       const res = await apiFetch(`/api/matches/${match.id}/balls`, {
         method: "POST",
         organiserCode,
+        retry: false,
+        timeoutMs: 12000,
         body: JSON.stringify(payload)
       });
       const updatedSc = res?.scorecard;
@@ -966,11 +968,11 @@ function ScoringPad({
       }
       onReload();
     } catch (err) {
-      const isNetworkErr = !online || err instanceof Error && (err.message === "OFFLINE" || /fetch|network/i.test(err.message));
-      if (isNetworkErr) {
+      const shouldQueue = !online || isWakeableError(err);
+      if (shouldQueue) {
         const q = await enqueueBall(match.id, payload);
         onQueueCountChange(q.length);
-        onFlash(`Offline \u2014 queued ${label}`);
+        onFlash(online ? `Server waking \u2014 queued ${label}` : `Offline \u2014 queued ${label}`);
       } else {
         onFlash(err instanceof Error ? err.message : "Could not record ball");
       }

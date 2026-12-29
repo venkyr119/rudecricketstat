@@ -118,8 +118,11 @@ async function broadcastMatch(matchId, eventName, extra) {
 }
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
+app.get("/health", (_req, res) => {
+  res.status(200).json({ status: "ok", timestamp: (/* @__PURE__ */ new Date()).toISOString() });
+});
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, time: (/* @__PURE__ */ new Date()).toISOString() });
+  res.status(200).json({ ok: true, status: "ok", timestamp: (/* @__PURE__ */ new Date()).toISOString() });
 });
 app.post("/api/organiser/verify", requireOrganiser, (_req, res) => {
   res.json({ valid: true });
