@@ -294,7 +294,8 @@ button { cursor: pointer; }
 .team-score strong { display: block; font-size: 17px; font-weight: 900; }
 .team-score small { color: var(--muted); font-size: 10px; }
 .muted-dash { color: var(--muted); font-size: 11px; }
-.result-text { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; font-size: 11px; font-weight: 700; color: #c7d6d1; }
+.result-text { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; font-size: 11px; font-weight: 700; color: #c7d6d1; display: flex; align-items: center; gap: 6px; }
+.result-completed { color: #72e7c2; font-weight: 800; }
 .match-footer { display: flex; align-items: center; gap: 12px; margin-top: 8px; color: var(--muted); font-size: 10px; }
 .footer-item { display: inline-flex; align-items: center; gap: 4px; }
 .footer-chevron { margin-left: auto; color: #566772; }

@@ -117,7 +117,11 @@ function MatchDetail({
 
         {(match.result || sc.suggestedResult) && <div className="result-banner">
             <Trophy size={14} />
-            <span>{match.result || sc.suggestedResult}</span>
+            <span>
+              {match.status === "COMPLETED" && !/\b(won by|tied)\b/i.test(match.result || "") && sc.suggestedResult
+                ? sc.suggestedResult
+                : match.result || sc.suggestedResult}
+            </span>
           </div>}
 
         <div className="detail-info-strip">

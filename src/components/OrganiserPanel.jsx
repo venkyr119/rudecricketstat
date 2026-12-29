@@ -802,7 +802,11 @@ function ScoringPad({
   onRefreshAll
 }) {
   const sc = match.scorecard;
-  const inn = sc.innings.find((i) => i.innings === sc.currentInnings) || sc.innings[0];
+  const [selectedInnings, setSelectedInnings] = useState(sc.currentInnings || 1);
+  useEffect(() => {
+    setSelectedInnings((prev) => (sc.innings.some((i) => i.innings === prev) ? prev : sc.currentInnings || 1));
+  }, [match.id, sc.currentInnings, sc.innings.length]);
+  const inn = sc.innings.find((i) => i.innings === selectedInnings) || sc.innings.find((i) => i.innings === sc.currentInnings) || sc.innings[0];
   const [strikerId, setStrikerId] = useState("");
   const [nonStrikerId, setNonStrikerId] = useState("");
   const [bowlerId, setBowlerId] = useState("");
@@ -820,39 +824,64 @@ function ScoringPad({
     if (match.matchType === "INDIVIDUAL") return match.squads;
     return inn.bowlingTeamId ? match.squads.filter((s) => s.teamId === inn.bowlingTeamId) : match.squads;
   }, [match, inn.bowlingTeamId]);
+  const battingIdsSet = useMemo(() => new Set(battingSquad.map((s) => s.playerId)), [battingSquad]);
+  const bowlingIdsSet = useMemo(() => new Set(bowlingSquad.map((s) => s.playerId)), [bowlingSquad]);
   const allFielders = bowlingSquad.length > 0 ? bowlingSquad : match.squads;
   const dismissedIds = inn.dismissedIds || [];
   const battedIds = inn.battedIds || [];
   useEffect(() => {
-    const nextStriker = inn.activeStrikerId && !dismissedIds.includes(inn.activeStrikerId) ? inn.activeStrikerId : "";
-    const nextNonStriker = inn.activeNonStrikerId && !dismissedIds.includes(inn.activeNonStrikerId) ? inn.activeNonStrikerId : "";
-    setStrikerId((prev) => {
-      if (nextStriker) return nextStriker;
-      if (prev && !dismissedIds.includes(prev)) return prev;
-      return findNextAvailableBatter(battingSquad, dismissedIds, battedIds, nextNonStriker ? [nextNonStriker] : []);
-    });
-    if (match.matchType === "TEAM") {
-      setNonStrikerId((prev) => {
-        if (nextNonStriker) return nextNonStriker;
-        if (prev && !dismissedIds.includes(prev)) return prev;
-        return findNextAvailableBatter(battingSquad, dismissedIds, battedIds, nextStriker ? [nextStriker] : []);
-      });
+    const validPrevStriker = strikerId && battingIdsSet.has(strikerId) && !dismissedIds.includes(strikerId) ? strikerId : "";
+    const validPrevNonStriker = nonStrikerId && battingIdsSet.has(nonStrikerId) && !dismissedIds.includes(nonStrikerId) ? nonStrikerId : "";
+    const engineStriker = inn.activeStrikerId && battingIdsSet.has(inn.activeStrikerId) && !dismissedIds.includes(inn.activeStrikerId) ? inn.activeStrikerId : "";
+    const engineNonStriker = inn.activeNonStrikerId && battingIdsSet.has(inn.activeNonStrikerId) && !dismissedIds.includes(inn.activeNonStrikerId) ? inn.activeNonStrikerId : "";
+
+    let resolvedStriker = engineStriker || validPrevStriker;
+    let resolvedNonStriker = match.matchType === "TEAM" ? (engineNonStriker || validPrevNonStriker) : "";
+
+    if (resolvedStriker && resolvedNonStriker && resolvedStriker === resolvedNonStriker) {
+      resolvedNonStriker = "";
     }
+    if (!resolvedStriker) {
+      resolvedStriker = findNextAvailableBatter(
+        battingSquad,
+        dismissedIds,
+        battedIds,
+        resolvedNonStriker ? [resolvedNonStriker] : []
+      );
+    }
+    if (match.matchType === "TEAM" && !resolvedNonStriker) {
+      resolvedNonStriker = findNextAvailableBatter(
+        battingSquad,
+        dismissedIds,
+        battedIds,
+        resolvedStriker ? [resolvedStriker] : []
+      );
+    }
+
+    if (resolvedStriker !== strikerId) setStrikerId(resolvedStriker);
+    if (match.matchType === "TEAM" && resolvedNonStriker !== nonStrikerId) setNonStrikerId(resolvedNonStriker);
+
     const overKey = `${inn.innings}-${inn.currentOver.overNumber}`;
-    if (inn.activeBowlerId) {
-      setBowlerId(inn.activeBowlerId);
-    } else if (inn.lastOverCompleted && inn.previousBowlerId && lastRotatedKey !== overKey) {
+    if (inn.activeBowlerId && bowlingIdsSet.has(inn.activeBowlerId)) {
+      if (bowlerId !== inn.activeBowlerId) setBowlerId(inn.activeBowlerId);
+    } else if (inn.lastOverCompleted && inn.previousBowlerId && bowlingIdsSet.has(inn.previousBowlerId) && lastRotatedKey !== overKey) {
       const nextBowler = pickNextBowler(bowlingSquad, inn.previousBowlerId);
       setBowlerId(nextBowler);
       setLastRotatedKey(overKey);
+    } else if (bowlerId && !bowlingIdsSet.has(bowlerId)) {
+      setBowlerId(bowlingSquad[0]?.playerId || "");
+    } else if (!bowlerId && bowlingSquad.length > 0 && !inn.lastOverCompleted) {
+      setBowlerId(bowlingSquad[0].playerId);
     }
   }, [
+    inn.innings,
+    inn.battingTeamId,
+    inn.bowlingTeamId,
     inn.activeStrikerId,
     inn.activeNonStrikerId,
     inn.activeBowlerId,
     inn.lastOverCompleted,
     inn.previousBowlerId,
-    inn.innings,
     inn.currentOver.overNumber,
     dismissedIds.join(","),
     battingSquad.length,
@@ -982,6 +1011,8 @@ function ScoringPad({
       setStrikerId("");
       setNonStrikerId("");
       setBowlerId("");
+      setLastRotatedKey("");
+      setSelectedInnings(2);
       onFlash(`2nd Innings started! Target: ${inn.runs + 1}`);
       onReload();
     } catch (err) {
@@ -992,6 +1023,23 @@ function ScoringPad({
   const nonStrikerStats = inn.batting.find((b) => b.playerId === nonStrikerId);
   const bowlerStats = inn.bowling.find((b) => b.playerId === bowlerId);
   return <>
+      {sc.innings.length > 1 && <div className="tabs" style={{ marginTop: 0, marginBottom: 8 }}>
+          {sc.innings.map((item) => <button
+            key={item.innings}
+            type="button"
+            className={inn.innings === item.innings ? "active" : ""}
+            onClick={() => {
+              setSelectedInnings(item.innings);
+              setStrikerId("");
+              setNonStrikerId("");
+              setBowlerId("");
+              setLastRotatedKey("");
+            }}
+          >
+            Inns {item.innings}: {item.battingTeamShort} ({item.runs}/{item.wickets})
+          </button>)}
+        </div>}
+
       <section className="scoreboard compact-sb">
         <div className="scoreboard-meta">
           <span className={`status-badge status-${match.status.toLowerCase()}`}>{match.status}</span>
@@ -1018,15 +1066,18 @@ function ScoringPad({
         <div className="selector-grid">
           <div>
             <label className="field-label-xs">
-              {match.matchType === "TEAM" ? "Striker *" : "Current Batter"}
+              {match.matchType === "TEAM" ? `Striker (${inn.battingTeamShort}) *` : "Current Batter"}
               {strikerStats ? ` \xB7 ${strikerStats.runs}(${strikerStats.balls})` : ""}
             </label>
             <select className="form-input-sm" value={strikerId} onChange={(e) => setStrikerId(e.target.value)}>
               <option value="">Select batter…</option>
               {battingSquad.map((s) => {
                 const isOut = dismissedIds.includes(s.playerId);
-                return <option key={s.playerId} value={s.playerId} disabled={isOut} className={isOut ? "option-out" : ""}>
-                  {s.player.nickname}{isOut ? " (Out)" : ""}
+                const isNonStriker = match.matchType === "TEAM" && Boolean(nonStrikerId) && s.playerId === nonStrikerId;
+                const isDisabled = isOut || isNonStriker;
+                const tag = isOut ? " (Out)" : isNonStriker ? " (Non-Striker)" : "";
+                return <option key={s.playerId} value={s.playerId} disabled={isDisabled} className={isDisabled ? "option-out" : ""}>
+                  {s.player.nickname}{tag}
                 </option>;
               })}
             </select>
@@ -1034,15 +1085,18 @@ function ScoringPad({
 
           {match.matchType === "TEAM" && <div>
               <label className="field-label-xs">
-                Non-Striker
+                Non-Striker ({inn.battingTeamShort})
                 {nonStrikerStats ? ` \xB7 ${nonStrikerStats.runs}(${nonStrikerStats.balls})` : ""}
               </label>
               <select className="form-input-sm" value={nonStrikerId} onChange={(e) => setNonStrikerId(e.target.value)}>
                 <option value="">Select…</option>
                 {battingSquad.map((s) => {
                   const isOut = dismissedIds.includes(s.playerId);
-                  return <option key={s.playerId} value={s.playerId} disabled={isOut} className={isOut ? "option-out" : ""}>
-                    {s.player.nickname}{isOut ? " (Out)" : ""}
+                  const isStriker = Boolean(strikerId) && s.playerId === strikerId;
+                  const isDisabled = isOut || isStriker;
+                  const tag = isOut ? " (Out)" : isStriker ? " (Striker)" : "";
+                  return <option key={s.playerId} value={s.playerId} disabled={isDisabled} className={isDisabled ? "option-out" : ""}>
+                    {s.player.nickname}{tag}
                   </option>;
                 })}
               </select>
@@ -1050,7 +1104,7 @@ function ScoringPad({
 
           <div>
             <label className="field-label-xs">
-              Bowler
+              {match.matchType === "TEAM" ? `Bowler (${inn.bowlingTeamShort})` : "Bowler"}
               {bowlerStats ? ` \xB7 ${bowlerStats.wickets}/${bowlerStats.runsConceded} (${bowlerStats.overs})` : ""}
             </label>
             <select className="form-input-sm" value={bowlerId} onChange={(e) => setBowlerId(e.target.value)}>

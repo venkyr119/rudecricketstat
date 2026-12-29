@@ -1,4 +1,4 @@
-import { Calendar, MapPin, ChevronRight } from "lucide-react";
+import { Calendar, MapPin, ChevronRight, Trophy } from "lucide-react";
 import { formatShortDate } from "../lib/api";
 function ballChipClass(ball) {
   if (ball.fieldingEvent === "CATCH_DROP" || (ball.label && ball.label.includes("DRP"))) {
@@ -56,6 +56,10 @@ function MatchCard({
   ];
   const statusText = match.status === "LIVE" ? "LIVE" : match.status === "SCHEDULED" ? "UPCOMING" : match.status === "CANCELLED" ? "CANCELLED" : "COMPLETED";
   const chaseText = isLive && match.target && match.runsNeeded !== null && match.runsNeeded !== void 0 && match.ballsRemaining !== null && match.ballsRemaining !== void 0 ? match.runsNeeded === 0 ? match.suggestedResult || "Target reached" : `Need ${match.runsNeeded} off ${match.ballsRemaining} balls${match.requiredRunRate ? ` \xB7 RRR ${match.requiredRunRate.toFixed(2)}` : ""}` : null;
+  const hasMargin = (txt) => typeof txt === "string" && /\b(won by|tied)\b/i.test(txt);
+  const completedResult = match.status === "COMPLETED"
+    ? (hasMargin(match.result) ? match.result : match.suggestedResult || match.result)
+    : match.result;
   return <button type="button" className={`match-card ${isCancelled ? "is-cancelled" : ""}`} onClick={() => onOpen(match.id)}>
       <div className="match-meta">
         <span className={`status-badge status-${match.status.toLowerCase()}`}>
@@ -97,8 +101,9 @@ function MatchCard({
             </span>)}
         </div>}
 
-      {(chaseText || match.result || match.suggestedResult) && <div className={`result-text ${chaseText ? "accent-text" : ""}`}>
-          {chaseText || match.result || (match.status === "COMPLETED" ? match.suggestedResult : "")}
+      {(chaseText || completedResult) && <div className={`result-text ${chaseText ? "accent-text" : match.status === "COMPLETED" ? "result-completed" : ""}`}>
+          {match.status === "COMPLETED" && !chaseText && <Trophy size={13} />}
+          <span>{chaseText || completedResult}</span>
         </div>}
 
       <div className="match-footer">
