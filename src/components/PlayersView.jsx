@@ -199,6 +199,10 @@ function PlayerProfile({
               <div className="stat-box"><strong>{stats.bestBowlingLabel}</strong><small>Best</small></div>
               <div className="stat-box"><strong>{stats.catches}/{stats.runOuts}/{stats.stumpings}</strong><small>Ct / RO / St</small></div>
             </div>
+            <div className="fielding-err-strip tabular">
+              <span><b>{stats.catchDrops || 0}</b><small>Catch Drops</small></span>
+              <span><b>{stats.misfields || 0}</b><small>Misfields</small></span>
+            </div>
           </section>
 
           <section className="section-card">
@@ -218,10 +222,12 @@ function PlayerProfile({
                     {m.didBowl && <span className="log-bowl">
                         {m.wickets}/{m.runsConceded} ({m.overs})
                       </span>}
-                    {(m.catches > 0 || m.runOuts > 0 || m.stumpings > 0) && <small className="muted-sm">
+                    {(m.catches > 0 || m.runOuts > 0 || m.stumpings > 0 || m.catchDrops > 0 || m.misfields > 0) && <small className="muted-sm">
                         {m.catches > 0 ? `${m.catches}ct ` : ""}
                         {m.runOuts > 0 ? `${m.runOuts}ro ` : ""}
-                        {m.stumpings > 0 ? `${m.stumpings}st` : ""}
+                        {m.stumpings > 0 ? `${m.stumpings}st ` : ""}
+                        {m.catchDrops > 0 ? `${m.catchDrops}drp ` : ""}
+                        {m.misfields > 0 ? `${m.misfields}mis` : ""}
                       </small>}
                   </div>
                 </button>)}

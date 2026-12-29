@@ -159,6 +159,7 @@ button { cursor: pointer; }
 .tabs button.active { border-color: var(--accent-border); background: var(--accent-dim); color: var(--accent); }
 
 .subtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; background: var(--surface); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+.subtabs-4 { grid-template-columns: repeat(4, 1fr); }
 .subtabs button {
   border: 0; background: transparent; color: var(--muted);
   font-size: 11px; font-weight: 800; height: 34px; border-radius: 7px;
@@ -222,6 +223,49 @@ button { cursor: pointer; }
 .chip-six { background: #143a2e; color: #54e8b7; border: 1px solid #298a6a; }
 .chip-extra { background: #382a10; color: #ffd166; border: 1px solid #75561c; }
 .chip-wicket { background: #461b20; color: #ff8c8c; border: 1px solid #963740; }
+.chip-drop { background: #3e2018; color: #ffad78; border: 1px solid #8a4932; }
+.chip-misfield { background: #2c203b; color: #d3a6ff; border: 1px solid #634287; }
+.text-drop { color: #ffad78; font-weight: 800; }
+.text-misfield { color: #d3a6ff; font-weight: 800; }
+.option-out { color: #6c7a83; background: #141a20; }
+.fielding-err-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.fielding-err-strip span { background: #121c25; border: 1px solid var(--border); border-radius: 8px; padding: 7px 6px; text-align: center; }
+.fielding-err-strip b { display: block; font-size: 14px; font-weight: 900; color: #ffd166; }
+.fielding-err-strip small { color: var(--muted); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* ── Commentary Feed ────────────────────────────────── */
+.comm-list { display: flex; flex-direction: column; gap: 8px; }
+.comm-row { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 9px 10px; border-radius: 10px; background: #0d141c; border: 1px solid var(--border); align-items: start; }
+.comm-drop { border-color: #8a4932; background: rgba(62, 32, 24, 0.35); }
+.comm-mis { border-color: #634287; background: rgba(44, 32, 59, 0.35); }
+.comm-wicket { border-color: var(--danger-border); background: rgba(59, 28, 32, 0.35); }
+.comm-left { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.comm-over { font-size: 11px; font-weight: 800; color: var(--muted); }
+.comm-text p { margin: 0; font-size: 12px; line-height: 1.4; color: #e2eeea; }
+.comm-badge { display: inline-block; font-size: 9px; font-weight: 900; letter-spacing: 0.6px; padding: 2px 6px; border-radius: 4px; margin-bottom: 4px; }
+.badge-drop { background: #3e2018; color: #ffad78; border: 1px solid #8a4932; }
+.badge-mis { background: #2c203b; color: #d3a6ff; border: 1px solid #634287; }
+
+/* ── Overs ComboBox (1–100) ─────────────────────────── */
+.combo-wrap { position: relative; width: 100%; }
+.combo-input-box { display: flex; align-items: center; border: 1px solid var(--border-hi); border-radius: 9px; background: #0b1118; height: 42px; overflow: hidden; }
+.combo-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font-size: 13px; padding: 0 11px; outline: none; }
+.combo-toggle { width: 34px; height: 100%; border: 0; border-left: 1px solid var(--border); background: var(--surface-2); color: var(--muted); display: grid; place-items: center; flex-shrink: 0; }
+.combo-chev-open { transform: rotate(180deg); transition: transform 0.15s; }
+.combo-menu { position: absolute; left: 0; right: 0; top: 46px; z-index: 45; background: var(--surface); border: 1px solid var(--border-hi); border-radius: 10px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.combo-presets { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px; border-bottom: 1px solid var(--border); background: #0d141c; }
+.combo-preset-chip { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 800; }
+.combo-preset-chip.active { background: var(--accent-dim); border-color: var(--accent-border); color: var(--accent); }
+.combo-list { max-height: 190px; overflow-y: auto; }
+.combo-item { width: 100%; text-align: left; border: 0; border-bottom: 1px solid #16212b; background: transparent; color: var(--text); padding: 9px 12px; font-size: 12px; font-weight: 700; }
+.combo-item:last-child { border-bottom: 0; }
+.combo-item:hover, .combo-item.active { background: var(--accent-dim); color: var(--accent); }
+
+/* ── Fielding Event Buttons ─────────────────────────── */
+.pad-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 9px; }
+.field-evt-btn { height: 44px; border-radius: 10px; font-size: 12px; font-weight: 800; border: 1px solid var(--border-hi); }
+.btn-drop { background: #2c1813; border-color: #8a4932; color: #ffad78; }
+.btn-misfield { background: #221830; border-color: #634287; color: #d3a6ff; }
 
 /* ── Match Cards ────────────────────────────────────── */
 .match-card {

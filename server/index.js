@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import {
   DISMISSAL_TYPES,
   FIELDER_REQUIRED_DISMISSALS,
+  buildBallCommentary,
   buildBallLabel,
   buildMatchListSummary,
   computeCareerStats,
@@ -39,6 +40,7 @@ const MATCH_INCLUDE = {
 const VALID_ROLES = /* @__PURE__ */ new Set(["BATSMAN", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]);
 const VALID_STATUSES = /* @__PURE__ */ new Set(["SCHEDULED", "LIVE", "COMPLETED", "CANCELLED"]);
 const VALID_DISMISSALS = new Set(DISMISSAL_TYPES);
+const VALID_FIELDING_EVENTS = /* @__PURE__ */ new Set(["MISFIELD", "CATCH_DROP"]);
 function param(value) {
   return Array.isArray(value) ? value[0] : value || "";
 }
@@ -529,7 +531,24 @@ async function recordBallEvent(matchId, input) {
   const isWicket = Boolean(input.isWicket);
   const innings = Number(input.innings || match.currentInnings || 1) >= 2 ? 2 : 1;
   const runsBatter = Math.max(0, Math.min(12, Math.round(Number(input.runsBatter || 0))));
-  const legalBall = !isWide && !isNoBall;
+  const fieldingEventRaw = input.fieldingEvent ? String(input.fieldingEvent).toUpperCase() : null;
+  let fieldingEvent = null;
+  if (fieldingEventRaw) {
+    if (!VALID_FIELDING_EVENTS.has(fieldingEventRaw)) {
+      throw Object.assign(
+        new Error("Invalid fieldingEvent. Must be MISFIELD or CATCH_DROP"),
+        { status: 400 }
+      );
+    }
+    if (!input.fielderId) {
+      throw Object.assign(
+        new Error(`Fielder selection is required for ${fieldingEventRaw}`),
+        { status: 400 }
+      );
+    }
+    fieldingEvent = fieldingEventRaw;
+  }
+  const legalBall = !isWide && !isNoBall && input.legalBall !== false;
   let dismissalType = null;
   if (isWicket) {
     const dt = String(input.dismissalType || "").toUpperCase();
@@ -562,7 +581,24 @@ async function recordBallEvent(matchId, input) {
   const battingTeamId = match.matchType === "TEAM" ? innings === 1 ? firstBattingTeamId : secondBattingTeamId : null;
   const bowlingTeamId = match.matchType === "TEAM" ? innings === 1 ? secondBattingTeamId : firstBattingTeamId : null;
   const lastSeq = match.ballEvents.length ? match.ballEvents[match.ballEvents.length - 1].sequence : 0;
-  const label = buildBallLabel({ runsBatter, runsExtra, isWide, isNoBall, isWicket, dismissalType });
+  const label = buildBallLabel({ runsBatter, runsExtra, isWide, isNoBall, isWicket, dismissalType, fieldingEvent });
+  const playerNames = /* @__PURE__ */ new Map();
+  for (const s of match.squads) {
+    if (s.player) playerNames.set(s.playerId, s.player.nickname);
+  }
+  const commentary = input.commentary ? String(input.commentary).trim() : buildBallCommentary({
+    batterName: input.batterId ? playerNames.get(input.batterId) : null,
+    bowlerName: input.bowlerId ? playerNames.get(input.bowlerId) : null,
+    fielderName: input.fielderId ? playerNames.get(input.fielderId) : null,
+    runsBatter,
+    runsExtra,
+    isWide,
+    isNoBall,
+    isWicket,
+    dismissalType,
+    fieldingEvent,
+    customNote: input.note || input.commentaryNote
+  });
   const event = await prisma.ballEvent.create({
     data: {
       clientBallId,
@@ -576,13 +612,15 @@ async function recordBallEvent(matchId, input) {
       nonStrikerId: input.nonStrikerId || null,
       dismissedBatterId: isWicket ? input.dismissedBatterId || input.batterId || null : null,
       bowlerId: input.bowlerId || null,
-      fielderId: isWicket ? input.fielderId || null : null,
+      fielderId: isWicket || fieldingEvent ? input.fielderId || null : null,
       runsBatter,
       runsExtra,
       isWide,
       isNoBall,
       isWicket,
       dismissalType,
+      fieldingEvent,
+      commentary,
       legalBall,
       label
     }
@@ -659,6 +697,8 @@ app.put("/api/matches/:id/overrides/:playerId", requireOrganiser, async (req, re
     catches: parseIntOrNull(req.body.catches),
     runOuts: parseIntOrNull(req.body.runOuts),
     stumpings: parseIntOrNull(req.body.stumpings),
+    misfields: parseIntOrNull(req.body.misfields),
+    catchDrops: parseIntOrNull(req.body.catchDrops),
     notes: req.body.notes ? String(req.body.notes).trim() : null
   };
   const override = await prisma.playerSummaryOverride.upsert({

@@ -7,17 +7,68 @@ import {
   Eye,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Undo2,
   UserPlus,
   X
 } from "lucide-react";
 import {
-  DISMISSAL_OPTIONS
+  DISMISSAL_OPTIONS,
+  FIELDING_EVENT_OPTIONS
 } from "../constants";
 import { apiFetch, formatShortDate } from "../lib/api";
 import { enqueueBall, flushBallQueue, getBallQueue } from "../lib/offlineQueue";
 import { ballChipClass } from "./MatchCard";
+import { OversComboBox } from "./OversComboBox";
+
+const NEW_MATCH_DRAFT_KEY = "rude-new-match-draft-v1";
+
+function loadNewMatchDraft() {
+  try {
+    const raw = window.localStorage.getItem(NEW_MATCH_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveNewMatchDraft(draft) {
+  try {
+    window.localStorage.setItem(NEW_MATCH_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearNewMatchDraft() {
+  try {
+    window.localStorage.removeItem(NEW_MATCH_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function findNextAvailableBatter(battingSquad, dismissedIds, battedIds, excludeIds = []) {
+  const excluded = new Set([...dismissedIds, ...excludeIds]);
+  const fresh = battingSquad.find((s) => !excluded.has(s.playerId) && !battedIds.includes(s.playerId));
+  if (fresh) return fresh.playerId;
+  const fallback = battingSquad.find((s) => !excluded.has(s.playerId));
+  return fallback ? fallback.playerId : "";
+}
+
+function pickNextBowler(bowlingSquad, previousBowlerId) {
+  if (!bowlingSquad || bowlingSquad.length === 0) return "";
+  if (bowlingSquad.length === 1) return bowlingSquad[0].playerId;
+  const prevIdx = bowlingSquad.findIndex((s) => s.playerId === previousBowlerId);
+  if (prevIdx === -1) {
+    const other = bowlingSquad.find((s) => s.playerId !== previousBowlerId);
+    return other ? other.playerId : bowlingSquad[0].playerId;
+  }
+  return bowlingSquad[(prevIdx + 1) % bowlingSquad.length].playerId;
+}
 function OrganiserPanel({
   matches,
   players,
@@ -32,9 +83,13 @@ function OrganiserPanel({
 }) {
   const [selectedMatchId, setSelectedMatchId] = useState(initialMatchId);
   const [creating, setCreating] = useState(false);
+  const [hasDraft, setHasDraft] = useState(() => Boolean(loadNewMatchDraft()));
   const [queueCount, setQueueCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
+  useEffect(() => {
+    setHasDraft(Boolean(loadNewMatchDraft()));
+  }, [creating]);
   useEffect(() => {
     if (initialMatchId) {
       setSelectedMatchId(initialMatchId);
@@ -74,8 +129,11 @@ function OrganiserPanel({
     return <NewMatchWizard
       players={players}
       organiserCode={organiserCode}
+      onPlayersChanged={onRefreshAll}
       onCancel={() => setCreating(false)}
       onCreated={(id) => {
+        clearNewMatchDraft();
+        setHasDraft(false);
         setCreating(false);
         setSelectedMatchId(id);
         onRefreshAll();
@@ -129,8 +187,20 @@ function OrganiserPanel({
         </div>}
 
       <button type="button" className="primary-cta" onClick={() => setCreating(true)}>
-        <Plus size={18} /> Create New Match
+        <Plus size={18} /> {hasDraft ? "Resume Match Draft" : "Create New Match"}
       </button>
+      {hasDraft && <button
+        type="button"
+        className="secondary-btn"
+        style={{ marginTop: 8 }}
+        onClick={() => {
+          clearNewMatchDraft();
+          setHasDraft(false);
+          flash("Cleared saved match draft");
+        }}
+      >
+        <RotateCcw size={14} /> Discard Saved Draft
+      </button>}
 
       <section className="section-card">
         <h2>Live & Upcoming Matches ({liveOrScheduled.length})</h2>
@@ -170,31 +240,102 @@ function OrganiserPanel({
 function NewMatchWizard({
   players,
   organiserCode,
+  onPlayersChanged,
   onCancel,
   onCreated
 }) {
-  const [matchType, setMatchType] = useState("TEAM");
-  const [name, setName] = useState("");
-  const [venue, setVenue] = useState("");
-  const [oversLimit, setOversLimit] = useState(6);
-  const [matchDate, setMatchDate] = useState(() => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
-  const [illegalRule, setIllegalRule] = useState("EVERY");
-  const [lastManBatting, setLastManBatting] = useState(true);
-  const [tossWinner, setTossWinner] = useState("TEAM_0");
-  const [tossDecision, setTossDecision] = useState("BAT");
-  const [startLive, setStartLive] = useState(true);
-  const [teamAName, setTeamAName] = useState("Team A");
-  const [teamAShort, setTeamAShort] = useState("TA");
-  const [teamBName, setTeamBName] = useState("Team B");
-  const [teamBShort, setTeamBShort] = useState("TB");
-  const [teamAIds, setTeamAIds] = useState([]);
-  const [teamBIds, setTeamBIds] = useState([]);
-  const [teamAGuests, setTeamAGuests] = useState(0);
-  const [teamBGuests, setTeamBGuests] = useState(0);
-  const [indivIds, setIndivIds] = useState([]);
-  const [indivGuests, setIndivGuests] = useState(0);
+  const saved = useMemo(() => loadNewMatchDraft(), []);
+  const [matchType, setMatchType] = useState(saved?.matchType || "TEAM");
+  const [name, setName] = useState(saved?.name || "");
+  const [venue, setVenue] = useState(saved?.venue || "");
+  const [oversLimit, setOversLimit] = useState(saved?.oversLimit || 6);
+  const [matchDate, setMatchDate] = useState(() => saved?.matchDate || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+  const [illegalRule, setIllegalRule] = useState(saved?.illegalRule || "EVERY");
+  const [lastManBatting, setLastManBatting] = useState(saved?.lastManBatting ?? true);
+  const [tossWinner, setTossWinner] = useState(saved?.tossWinner ?? "TEAM_0");
+  const [tossDecision, setTossDecision] = useState(saved?.tossDecision || "BAT");
+  const [startLive, setStartLive] = useState(saved?.startLive ?? true);
+  const [teamAName, setTeamAName] = useState(saved?.teamAName || "Team A");
+  const [teamAShort, setTeamAShort] = useState(saved?.teamAShort || "TA");
+  const [teamBName, setTeamBName] = useState(saved?.teamBName || "Team B");
+  const [teamBShort, setTeamBShort] = useState(saved?.teamBShort || "TB");
+  const [teamAIds, setTeamAIds] = useState(Array.isArray(saved?.teamAIds) ? saved.teamAIds : []);
+  const [teamBIds, setTeamBIds] = useState(Array.isArray(saved?.teamBIds) ? saved.teamBIds : []);
+  const [teamAGuests, setTeamAGuests] = useState(saved?.teamAGuests || 0);
+  const [teamBGuests, setTeamBGuests] = useState(saved?.teamBGuests || 0);
+  const [indivIds, setIndivIds] = useState(Array.isArray(saved?.indivIds) ? saved.indivIds : []);
+  const [indivGuests, setIndivGuests] = useState(saved?.indivGuests || 0);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    saveNewMatchDraft({
+      matchType,
+      name,
+      venue,
+      oversLimit,
+      matchDate,
+      illegalRule,
+      lastManBatting,
+      tossWinner,
+      tossDecision,
+      startLive,
+      teamAName,
+      teamAShort,
+      teamBName,
+      teamBShort,
+      teamAIds,
+      teamBIds,
+      teamAGuests,
+      teamBGuests,
+      indivIds,
+      indivGuests
+    });
+  }, [
+    matchType,
+    name,
+    venue,
+    oversLimit,
+    matchDate,
+    illegalRule,
+    lastManBatting,
+    tossWinner,
+    tossDecision,
+    startLive,
+    teamAName,
+    teamAShort,
+    teamBName,
+    teamBShort,
+    teamAIds,
+    teamBIds,
+    teamAGuests,
+    teamBGuests,
+    indivIds,
+    indivGuests
+  ]);
+  function resetForm() {
+    clearNewMatchDraft();
+    setMatchType("TEAM");
+    setName("");
+    setVenue("");
+    setOversLimit(6);
+    setMatchDate((/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+    setIllegalRule("EVERY");
+    setLastManBatting(true);
+    setTossWinner("TEAM_0");
+    setTossDecision("BAT");
+    setStartLive(true);
+    setTeamAName("Team A");
+    setTeamAShort("TA");
+    setTeamBName("Team B");
+    setTeamBShort("TB");
+    setTeamAIds([]);
+    setTeamBIds([]);
+    setTeamAGuests(0);
+    setTeamBGuests(0);
+    setIndivIds([]);
+    setIndivGuests(0);
+  }
   function assignPlayer(id, target) {
     setTeamAIds((prev) => prev.filter((x) => x !== id));
     setTeamBIds((prev) => prev.filter((x) => x !== id));
@@ -254,7 +395,12 @@ function NewMatchWizard({
         <button type="button" className="text-btn" onClick={onCancel}>
           <ArrowLeft size={17} /> Back
         </button>
-        <span className="eyebrow">NEW MATCH</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button type="button" className="text-btn-sm" onClick={resetForm}>
+            Reset
+          </button>
+          <span className="eyebrow">NEW MATCH</span>
+        </div>
       </div>
 
       <section className="section-card">
@@ -281,15 +427,8 @@ function NewMatchWizard({
 
         <div className="form-row-2">
           <div>
-            <label className="field-label">Overs</label>
-            <input
-    className="form-input"
-    type="number"
-    min={1}
-    max={50}
-    value={oversLimit}
-    onChange={(e) => setOversLimit(Math.max(1, Number(e.target.value) || 6))}
-  />
+            <label className="field-label" htmlFor="new-match-overs">Overs (1–100)</label>
+            <OversComboBox id="new-match-overs" value={oversLimit} onChange={setOversLimit} />
           </div>
           <div>
             <label className="field-label">Date</label>
@@ -310,7 +449,7 @@ function NewMatchWizard({
     className={`rule-option ${illegalRule === "EVERY" ? "active" : ""}`}
     onClick={() => setIllegalRule("EVERY")}
   >
-            <strong>Option A: Every WD/NB = +1 run</strong>
+            <strong>Option A: +1 run per Wide / No-Ball</strong>
             <small>Standard rule — every wide or no-ball awards 1 run and is re-bowled.</small>
           </button>
           <button
@@ -320,6 +459,14 @@ function NewMatchWizard({
   >
             <strong>Option B: Run only after 3rd WD/NB in an over</strong>
             <small>First 3 illegal balls in an over are free re-bowls (0 run); 4th+ gives +1 run.</small>
+          </button>
+          <button
+    type="button"
+    className={`rule-option ${illegalRule === "NO_RUN" ? "active" : ""}`}
+    onClick={() => setIllegalRule("NO_RUN")}
+  >
+            <strong>Option C: No run for Wides</strong>
+            <small>Re-bowl only — 0 extra runs awarded for wide/no-ball deliveries.</small>
           </button>
         </div>
 
@@ -386,9 +533,14 @@ function NewMatchWizard({
           <section className="section-card">
             <div className="row-between">
               <h2>Assign Squads</h2>
-              <span className="muted-sm">A: {teamAIds.length + teamAGuests} · B: {teamBIds.length + teamBGuests}</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span className="muted-sm">A: {teamAIds.length + teamAGuests} · B: {teamBIds.length + teamBGuests}</span>
+                <button type="button" className="pill-action" onClick={() => setQuickAddOpen(true)}>
+                  <UserPlus size={12} /> Add Player
+                </button>
+              </div>
             </div>
-            <p className="empty-sm">Tap A or B to assign each player. You can always edit squads later.</p>
+            <p className="empty-sm">Tap A or B to assign each player. Your form draft is auto-saved even if you switch tabs.</p>
             <div className="assign-list">
               {players.map((p) => {
     const inA = teamAIds.includes(p.id);
@@ -431,9 +583,14 @@ function NewMatchWizard({
         </> : <section className="section-card">
           <div className="row-between">
             <h2>Select Players ({indivIds.length + indivGuests})</h2>
-            <button type="button" className="text-btn-sm" onClick={() => setIndivIds(indivIds.length === players.length ? [] : players.map((p) => p.id))}>
-              {indivIds.length === players.length ? "Clear all" : "Select all"}
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button type="button" className="text-btn-sm" onClick={() => setIndivIds(indivIds.length === players.length ? [] : players.map((p) => p.id))}>
+                {indivIds.length === players.length ? "Clear all" : "Select all"}
+              </button>
+              <button type="button" className="pill-action" onClick={() => setQuickAddOpen(true)}>
+                <UserPlus size={12} /> Add Player
+              </button>
+            </div>
           </div>
           <div className="chip-picker">
             {players.map((p) => {
@@ -457,7 +614,77 @@ function NewMatchWizard({
       <button className="primary-cta" type="submit" disabled={saving}>
         {saving ? "Creating match\u2026" : "Create Match & Open Scoring Pad"}
       </button>
+
+      {quickAddOpen && <QuickAddPlayerModal
+        organiserCode={organiserCode}
+        onClose={() => setQuickAddOpen(false)}
+        onCreated={() => {
+          setQuickAddOpen(false);
+          onPlayersChanged();
+        }}
+      />}
     </form>;
+}
+
+function QuickAddPlayerModal({ organiserCode, onClose, onCreated }) {
+  const [fullName, setFullName] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [role, setRole] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!fullName.trim()) {
+      setError("Full name is required");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await apiFetch("/api/players", {
+        method: "POST",
+        organiserCode,
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          nickname: nickname.trim() || fullName.trim(),
+          role: role || null
+        })
+      });
+      onCreated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add player");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="row-between">
+          <span className="eyebrow">QUICK ADD</span>
+          <button type="button" className="clear-icon" onClick={onClose}><X size={16} /></button>
+        </div>
+        <h2>Add Player</h2>
+        <p>Your match creation form is preserved automatically.</p>
+        <label className="field-label">Full Name</label>
+        <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Kiran Kumar" autoFocus />
+        <label className="field-label">Nickname</label>
+        <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="e.g. Kiran" />
+        <label className="field-label">Role (optional)</label>
+        <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="">No specific role</option>
+          <option value="BATSMAN">Batsman</option>
+          <option value="BOWLER">Bowler</option>
+          <option value="ALL_ROUNDER">All-Rounder</option>
+          <option value="WICKET_KEEPER">Wicket Keeper</option>
+        </select>
+        {error && <p className="error-text">{error}</p>}
+        <button type="button" className="primary" onClick={submit} disabled={saving}>
+          {saving ? "Adding\u2026" : "Add to Roster"}
+        </button>
+        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+    </div>;
 }
 function MatchWorkbench({
   matchId,
@@ -582,12 +809,9 @@ function ScoringPad({
   const [sending, setSending] = useState(false);
   const [extraModal, setExtraModal] = useState(null);
   const [wicketModal, setWicketModal] = useState(false);
+  const [fieldingModal, setFieldingModal] = useState(null);
   const [endModal, setEndModal] = useState(false);
-  useEffect(() => {
-    setStrikerId((prev) => inn.activeStrikerId || prev);
-    setNonStrikerId((prev) => inn.activeNonStrikerId || prev);
-    setBowlerId((prev) => inn.activeBowlerId || prev);
-  }, [inn.activeStrikerId, inn.activeNonStrikerId, inn.activeBowlerId, inn.innings]);
+  const [lastRotatedKey, setLastRotatedKey] = useState("");
   const battingSquad = useMemo(() => {
     if (match.matchType === "INDIVIDUAL") return match.squads;
     return inn.battingTeamId ? match.squads.filter((s) => s.teamId === inn.battingTeamId) : match.squads;
@@ -597,6 +821,76 @@ function ScoringPad({
     return inn.bowlingTeamId ? match.squads.filter((s) => s.teamId === inn.bowlingTeamId) : match.squads;
   }, [match, inn.bowlingTeamId]);
   const allFielders = bowlingSquad.length > 0 ? bowlingSquad : match.squads;
+  const dismissedIds = inn.dismissedIds || [];
+  const battedIds = inn.battedIds || [];
+  useEffect(() => {
+    const nextStriker = inn.activeStrikerId && !dismissedIds.includes(inn.activeStrikerId) ? inn.activeStrikerId : "";
+    const nextNonStriker = inn.activeNonStrikerId && !dismissedIds.includes(inn.activeNonStrikerId) ? inn.activeNonStrikerId : "";
+    setStrikerId((prev) => {
+      if (nextStriker) return nextStriker;
+      if (prev && !dismissedIds.includes(prev)) return prev;
+      return findNextAvailableBatter(battingSquad, dismissedIds, battedIds, nextNonStriker ? [nextNonStriker] : []);
+    });
+    if (match.matchType === "TEAM") {
+      setNonStrikerId((prev) => {
+        if (nextNonStriker) return nextNonStriker;
+        if (prev && !dismissedIds.includes(prev)) return prev;
+        return findNextAvailableBatter(battingSquad, dismissedIds, battedIds, nextStriker ? [nextStriker] : []);
+      });
+    }
+    const overKey = `${inn.innings}-${inn.currentOver.overNumber}`;
+    if (inn.activeBowlerId) {
+      setBowlerId(inn.activeBowlerId);
+    } else if (inn.lastOverCompleted && inn.previousBowlerId && lastRotatedKey !== overKey) {
+      const nextBowler = pickNextBowler(bowlingSquad, inn.previousBowlerId);
+      setBowlerId(nextBowler);
+      setLastRotatedKey(overKey);
+    }
+  }, [
+    inn.activeStrikerId,
+    inn.activeNonStrikerId,
+    inn.activeBowlerId,
+    inn.lastOverCompleted,
+    inn.previousBowlerId,
+    inn.innings,
+    inn.currentOver.overNumber,
+    dismissedIds.join(","),
+    battingSquad.length,
+    bowlingSquad.length
+  ]);
+  async function handleAutoEndInnings(updatedScorecard) {
+    const updatedInn = updatedScorecard.innings.find((i) => i.innings === updatedScorecard.currentInnings) || updatedScorecard.innings[0];
+    const updatedDismissed = updatedInn.dismissedIds || [];
+    const remaining = battingSquad.filter((s) => !updatedDismissed.includes(s.playerId));
+    if (battingSquad.length === 0) return false;
+    const isInningsDone = match.matchType === "TEAM" ? match.lastManBatting ? remaining.length === 0 : remaining.length <= 1 : remaining.length === 0;
+    if (!isInningsDone) return false;
+    if (match.matchType === "TEAM" && updatedInn.innings === 1) {
+      await apiFetch(`/api/matches/${match.id}/innings`, {
+        method: "POST",
+        organiserCode,
+        body: JSON.stringify({ innings: 2 })
+      });
+      setStrikerId("");
+      setNonStrikerId("");
+      setBowlerId("");
+      setLastRotatedKey("");
+      onFlash(`All out! 1st innings ended \u2014 2nd innings started (Target ${updatedInn.runs + 1})`);
+      onRefreshAll();
+      return true;
+    }
+    await apiFetch(`/api/matches/${match.id}`, {
+      method: "PATCH",
+      organiserCode,
+      body: JSON.stringify({
+        status: "COMPLETED",
+        result: updatedScorecard.suggestedResult || match.result || null
+      })
+    });
+    onFlash("All out! Innings & match ended automatically");
+    onRefreshAll();
+    return true;
+  }
   async function sendBall(body, label) {
     if (sending) return;
     setSending(true);
@@ -611,12 +905,36 @@ function ScoringPad({
     };
     try {
       if (!online) throw new Error("OFFLINE");
-      await apiFetch(`/api/matches/${match.id}/balls`, {
+      const res = await apiFetch(`/api/matches/${match.id}/balls`, {
         method: "POST",
         organiserCode,
         body: JSON.stringify(payload)
       });
-      onFlash(`Recorded: ${label}`);
+      const updatedSc = res?.scorecard;
+      if (body.isWicket && updatedSc) {
+        const autoEnded = await handleAutoEndInnings(updatedSc);
+        if (!autoEnded) {
+          const updatedInn = updatedSc.innings.find((i) => i.innings === updatedSc.currentInnings) || updatedSc.innings[0];
+          const outId = body.dismissedBatterId || strikerId;
+          const upDismissed = updatedInn.dismissedIds || [];
+          const upBatted = updatedInn.battedIds || [];
+          if (outId === strikerId) {
+            const nextId = findNextAvailableBatter(battingSquad, upDismissed, upBatted, match.matchType === "TEAM" && nonStrikerId && !upDismissed.includes(nonStrikerId) ? [nonStrikerId] : []);
+            setStrikerId(nextId);
+            const nextName = battingSquad.find((s) => s.playerId === nextId)?.player.nickname;
+            onFlash(nextName ? `Wicket! Next batter: ${nextName}` : `Recorded: ${label}`);
+          } else if (match.matchType === "TEAM" && outId === nonStrikerId) {
+            const nextId = findNextAvailableBatter(battingSquad, upDismissed, upBatted, strikerId && !upDismissed.includes(strikerId) ? [strikerId] : []);
+            setNonStrikerId(nextId);
+            const nextName = battingSquad.find((s) => s.playerId === nextId)?.player.nickname;
+            onFlash(nextName ? `Wicket! Next batter: ${nextName}` : `Recorded: ${label}`);
+          } else {
+            onFlash(`Recorded: ${label}`);
+          }
+        }
+      } else {
+        onFlash(`Recorded: ${label}`);
+      }
       onReload();
     } catch (err) {
       const isNetworkErr = !online || err instanceof Error && (err.message === "OFFLINE" || /fetch|network/i.test(err.message));
@@ -705,9 +1023,12 @@ function ScoringPad({
             </label>
             <select className="form-input-sm" value={strikerId} onChange={(e) => setStrikerId(e.target.value)}>
               <option value="">Select batter…</option>
-              {battingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
-                  {s.player.nickname}{inn.dismissedIds.includes(s.playerId) ? " (out)" : ""}
-                </option>)}
+              {battingSquad.map((s) => {
+                const isOut = dismissedIds.includes(s.playerId);
+                return <option key={s.playerId} value={s.playerId} disabled={isOut} className={isOut ? "option-out" : ""}>
+                  {s.player.nickname}{isOut ? " (Out)" : ""}
+                </option>;
+              })}
             </select>
           </div>
 
@@ -718,9 +1039,12 @@ function ScoringPad({
               </label>
               <select className="form-input-sm" value={nonStrikerId} onChange={(e) => setNonStrikerId(e.target.value)}>
                 <option value="">Select…</option>
-                {battingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
-                    {s.player.nickname}{inn.dismissedIds.includes(s.playerId) ? " (out)" : ""}
-                  </option>)}
+                {battingSquad.map((s) => {
+                  const isOut = dismissedIds.includes(s.playerId);
+                  return <option key={s.playerId} value={s.playerId} disabled={isOut} className={isOut ? "option-out" : ""}>
+                    {s.player.nickname}{isOut ? " (Out)" : ""}
+                  </option>;
+                })}
               </select>
             </div>}
 
@@ -744,7 +1068,11 @@ function ScoringPad({
         <div className="row-between">
           <span className="eyebrow">OVER {inn.currentOver.overNumber} ({inn.currentOver.legalBallsInOver}/6)</span>
           <span className={`mini-badge ${inn.currentOver.nextIllegalGivesRun ? "badge-warn" : ""}`}>
-            {sc.illegalRule === "AFTER_THIRD" ? `WD/NB: ${inn.currentOver.illegalBallsInOver}/3 \xB7 Next +${inn.currentOver.nextIllegalGivesRun ? 1 : 0}` : "WD/NB: +1 every"}
+            {sc.illegalRule === "NO_RUN"
+              ? "WD/NB: 0 run (re-bowl)"
+              : sc.illegalRule === "AFTER_THIRD"
+                ? `WD/NB: ${inn.currentOver.illegalBallsInOver}/3 \xB7 Next +${inn.currentOver.nextIllegalGivesRun ? 1 : 0}`
+                : "WD/NB: +1 every"}
           </span>
         </div>
         <div className="ball-strip">
@@ -801,6 +1129,25 @@ function ScoringPad({
           </button>
         </div>
 
+        <div className="pad-field-row">
+          <button
+            type="button"
+            className="field-evt-btn btn-drop"
+            disabled={sending || match.status === "CANCELLED"}
+            onClick={() => setFieldingModal("CATCH_DROP")}
+          >
+            Catch Drop
+          </button>
+          <button
+            type="button"
+            className="field-evt-btn btn-misfield"
+            disabled={sending || match.status === "CANCELLED"}
+            onClick={() => setFieldingModal("MISFIELD")}
+          >
+            Misfield
+          </button>
+        </div>
+
         <div className="pad-util-row">
           <button type="button" className="util-btn" onClick={undoLast} disabled={sending}>
             <Undo2 size={16} /> UNDO
@@ -834,7 +1181,11 @@ function ScoringPad({
             </div>
             <h2>{extraModal === "WIDE" ? "Wide Ball (WD)" : "No Ball (NB)"}</h2>
             <p>
-              {sc.illegalRule === "AFTER_THIRD" ? `Illegal balls this over: ${inn.currentOver.illegalBallsInOver}. This delivery awards +${inn.currentOver.nextIllegalGivesRun ? 1 : 0} penalty run and must be re-bowled.` : "Awards +1 penalty run and must be re-bowled."}
+              {sc.illegalRule === "NO_RUN"
+                ? "No run rule active — awards 0 extra runs and must be re-bowled."
+                : sc.illegalRule === "AFTER_THIRD"
+                  ? `Illegal balls this over: ${inn.currentOver.illegalBallsInOver}. This delivery awards +${inn.currentOver.nextIllegalGivesRun ? 1 : 0} penalty run and must be re-bowled.`
+                  : "Awards +1 penalty run and must be re-bowled."}
             </p>
             <div className="run-grid">
               {[0, 1, 2, 3, 4, 6].map((extraBat) => <button
@@ -877,6 +1228,16 @@ function ScoringPad({
     onSubmit={(payload, label) => {
       sendBall(payload, label);
       setWicketModal(false);
+    }}
+  />}
+
+      {fieldingModal && <FieldingEventModal
+    eventType={fieldingModal}
+    fieldingSquad={allFielders}
+    onClose={() => setFieldingModal(null)}
+    onSubmit={(payload, label) => {
+      sendBall(payload, label);
+      setFieldingModal(null);
     }}
   />}
 
@@ -992,6 +1353,96 @@ function WicketModal({
       </div>
     </div>;
 }
+function FieldingEventModal({
+  eventType,
+  fieldingSquad,
+  onClose,
+  onSubmit
+}) {
+  const [fielderId, setFielderId] = useState("");
+  const [runsBatter, setRunsBatter] = useState(0);
+  const [legalBall, setLegalBall] = useState(true);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const isDrop = eventType === "CATCH_DROP";
+  function confirmFieldEvent() {
+    if (!fielderId) {
+      setError(`Please select the fielder for ${isDrop ? "Catch Drop" : "Misfield"}`);
+      return;
+    }
+    const tag = isDrop ? "DRP" : "MIS";
+    onSubmit(
+      {
+        fieldingEvent: eventType,
+        fielderId,
+        runsBatter,
+        legalBall,
+        isWide: false,
+        isNoBall: false,
+        isWicket: false,
+        note: note.trim() || null
+      },
+      runsBatter > 0 ? `${runsBatter}+${tag}` : tag
+    );
+  }
+  return <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal modal-scroll" onClick={(e) => e.stopPropagation()}>
+        <div className="row-between">
+          <span className="eyebrow">FIELDING TRACKING</span>
+          <button type="button" className="clear-icon" onClick={onClose}><X size={16} /></button>
+        </div>
+        <h2>{isDrop ? "Catch Drop" : "Misfield"}</h2>
+        <p>Logs directly to match commentary and the fielder's stats.</p>
+
+        <div className="tabs" style={{ marginBottom: 4 }}>
+          {FIELDING_EVENT_OPTIONS.map((opt) => (
+            <button key={opt.value} type="button" className={eventType === opt.value ? "active" : ""} disabled>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="field-label">Select Fielder *</label>
+        <select value={fielderId} onChange={(e) => { setFielderId(e.target.value); setError(""); }}>
+          <option value="">Choose fielder…</option>
+          {fieldingSquad.map((s) => <option key={s.playerId} value={s.playerId}>
+              {s.player.nickname}{s.player.isGuest ? " (Guest)" : ""}
+            </option>)}
+        </select>
+
+        <label className="field-label">Runs on this ball</label>
+        <div className="chip-picker">
+          {[0, 1, 2, 3, 4, 6].map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`pick-chip ${runsBatter === r ? "selected" : ""}`}
+              onClick={() => setRunsBatter(r)}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+
+        <label className="toggle-row">
+          <span>
+            <strong>Count as legal delivery</strong>
+            <small>Uncheck to log without advancing the over count</small>
+          </span>
+          <input type="checkbox" checked={legalBall} onChange={(e) => setLegalBall(e.target.checked)} />
+        </label>
+
+        <label className="field-label">Commentary note (optional)</label>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Easy chance at long-on" />
+
+        {error && <p className="error-text">{error}</p>}
+        <button type="button" className="primary" onClick={confirmFieldEvent}>
+          Log {isDrop ? "Catch Drop" : "Misfield"}
+        </button>
+        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+    </div>;
+}
 function EndMatchModal({
   match,
   organiserCode,
@@ -1053,6 +1504,8 @@ function SummaryOverrideTab({
   const [catches, setCatches] = useState("");
   const [runOuts, setRunOuts] = useState("");
   const [stumpings, setStumpings] = useState("");
+  const [misfields, setMisfields] = useState("");
+  const [catchDrops, setCatchDrops] = useState("");
   const [saving, setSaving] = useState(false);
   const existingOverride = match.overrides.find((o) => o.playerId === playerId);
   useEffect(() => {
@@ -1074,6 +1527,8 @@ function SummaryOverrideTab({
     setCatches(ov?.catches != null ? String(ov.catches) : "");
     setRunOuts(ov?.runOuts != null ? String(ov.runOuts) : "");
     setStumpings(ov?.stumpings != null ? String(ov.stumpings) : "");
+    setMisfields(ov?.misfields != null ? String(ov.misfields) : "");
+    setCatchDrops(ov?.catchDrops != null ? String(ov.catchDrops) : "");
   }, [playerId, match.overrides]);
   async function save(e) {
     e.preventDefault();
@@ -1094,7 +1549,9 @@ function SummaryOverrideTab({
           runsConceded: runsConceded === "" ? null : Number(runsConceded),
           catches: catches === "" ? null : Number(catches),
           runOuts: runOuts === "" ? null : Number(runOuts),
-          stumpings: stumpings === "" ? null : Number(stumpings)
+          stumpings: stumpings === "" ? null : Number(stumpings),
+          misfields: misfields === "" ? null : Number(misfields),
+          catchDrops: catchDrops === "" ? null : Number(catchDrops)
         })
       });
       onFlash("Summary override saved");
@@ -1164,6 +1621,10 @@ function SummaryOverrideTab({
         <div><label className="field-label-xs">Catches</label><input className="form-input" type="number" min={0} value={catches} onChange={(e) => setCatches(e.target.value)} /></div>
         <div><label className="field-label-xs">Run Outs</label><input className="form-input" type="number" min={0} value={runOuts} onChange={(e) => setRunOuts(e.target.value)} /></div>
         <div><label className="field-label-xs">Stumpings</label><input className="form-input" type="number" min={0} value={stumpings} onChange={(e) => setStumpings(e.target.value)} /></div>
+      </div>
+      <div className="form-row-2" style={{ marginTop: 8 }}>
+        <div><label className="field-label-xs">Catch Drops</label><input className="form-input" type="number" min={0} value={catchDrops} onChange={(e) => setCatchDrops(e.target.value)} /></div>
+        <div><label className="field-label-xs">Misfields</label><input className="form-input" type="number" min={0} value={misfields} onChange={(e) => setMisfields(e.target.value)} /></div>
       </div>
 
       <button className="primary-cta" type="submit" disabled={saving} style={{ marginTop: 14 }}>
@@ -1266,7 +1727,7 @@ function MatchAdminTab({
         <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} />
 
         <div className="form-row-2">
-          <div><label className="field-label">Overs</label><input className="form-input" type="number" min={1} max={100} value={oversLimit} onChange={(e) => setOversLimit(Number(e.target.value) || 6)} /></div>
+          <div><label className="field-label" htmlFor="edit-match-overs">Overs (1–100)</label><OversComboBox id="edit-match-overs" value={oversLimit} onChange={setOversLimit} /></div>
           <div><label className="field-label">Date</label><input className="form-input" type="date" value={matchDate} onChange={(e) => setMatchDate(e.target.value)} /></div>
         </div>
 
@@ -1286,8 +1747,9 @@ function MatchAdminTab({
           <div>
             <label className="field-label">WD/NB Rule</label>
             <select className="form-input" value={illegalRule} onChange={(e) => setIllegalRule(e.target.value)}>
-              <option value="EVERY">+1 every WD/NB</option>
+              <option value="EVERY">+1 per WD/NB</option>
               <option value="AFTER_THIRD">+1 after 3rd in over</option>
+              <option value="NO_RUN">No run for Wides (re-bowl only)</option>
             </select>
           </div>
         </div>

@@ -7,6 +7,7 @@ function Leaderboards({
   const [category, setCategory] = useState("batting");
   const [batMetric, setBatMetric] = useState("runs");
   const [bowlMetric, setBowlMetric] = useState("wickets");
+  const [fieldMetric, setFieldMetric] = useState("catches");
   const [matchType, setMatchType] = useState("ALL");
   const [year, setYear] = useState("ALL");
   const [includeLive, setIncludeLive] = useState(false);
@@ -43,10 +44,15 @@ function Leaderboards({
         (a, b) => b.hundreds - a.hundreds || b.fifties - a.fifties || b.forties - a.forties || b.thirties - a.thirties || b.twenties - a.twenties || b.tens - a.tens || b.runs - a.runs
       );
     }
+    if (category === "fielding") {
+      if (fieldMetric === "catchDrops") return [...base].filter((p) => (p.catchDrops || 0) > 0).sort((a, b) => (b.catchDrops || 0) - (a.catchDrops || 0));
+      if (fieldMetric === "misfields") return [...base].filter((p) => (p.misfields || 0) > 0).sort((a, b) => (b.misfields || 0) - (a.misfields || 0));
+      return [...base].filter((p) => p.fieldingTotal > 0 || (p.catchDrops || 0) > 0 || (p.misfields || 0) > 0).sort((a, b) => b.fieldingTotal - a.fieldingTotal || b.catches - a.catches);
+    }
     if (bowlMetric === "wickets") return [...base].filter((p) => p.wickets > 0 || p.oversBalls > 0).sort((a, b) => b.wickets - a.wickets || (a.economy ?? 99) - (b.economy ?? 99));
     if (bowlMetric === "average") return [...base].filter((p) => p.wickets >= minWickets && p.bowlingAverage !== null).sort((a, b) => (a.bowlingAverage ?? 999) - (b.bowlingAverage ?? 999));
     return [...base].filter((p) => p.oversBalls >= minOvers * 6 && p.economy !== null).sort((a, b) => (a.economy ?? 999) - (b.economy ?? 999));
-  }, [data, category, batMetric, bowlMetric, minInnings, minBalls, minWickets, minOvers]);
+  }, [data, category, batMetric, bowlMetric, fieldMetric, minInnings, minBalls, minWickets, minOvers]);
   function primaryValue(p) {
     if (category === "batting") {
       if (batMetric === "runs") return String(p.runs);
@@ -57,6 +63,11 @@ function Leaderboards({
       if (batMetric === "fours") return String(p.fours);
       return String(p.tens + p.twenties + p.thirties + p.forties + p.fifties + p.hundreds);
     }
+    if (category === "fielding") {
+      if (fieldMetric === "catchDrops") return String(p.catchDrops || 0);
+      if (fieldMetric === "misfields") return String(p.misfields || 0);
+      return String(p.fieldingTotal || 0);
+    }
     if (bowlMetric === "wickets") return String(p.wickets);
     if (bowlMetric === "average") return p.bowlingAverage !== null ? p.bowlingAverage.toFixed(1) : "\u2014";
     return p.economy !== null ? p.economy.toFixed(2) : "\u2014";
@@ -64,6 +75,9 @@ function Leaderboards({
   function subText(p) {
     if (category === "batting") {
       return `${p.innings} inn \xB7 ${p.balls}b \xB7 SR ${p.strikeRate.toFixed(0)} \xB7 ${p.fours}\xD74 ${p.sixes}\xD76`;
+    }
+    if (category === "fielding") {
+      return `${p.catches}ct \xB7 ${p.runOuts}ro \xB7 ${p.stumpings}st \xB7 ${p.catchDrops || 0}drp \xB7 ${p.misfields || 0}mis`;
     }
     return `${p.overs} ov \xB7 ${p.runsConceded}r \xB7 BB ${p.bestBowlingLabel}`;
   }
@@ -85,6 +99,9 @@ function Leaderboards({
         </button>
         <button type="button" className={category === "bowling" ? "active" : ""} onClick={() => setCategory("bowling")}>
           Bowling
+        </button>
+        <button type="button" className={category === "fielding" ? "active" : ""} onClick={() => setCategory("fielding")}>
+          Fielding
         </button>
       </div>
 
@@ -124,12 +141,20 @@ function Leaderboards({
   ].map(([k, label]) => <button key={k} type="button" className={`pill-sm ${batMetric === k ? "active" : ""}`} onClick={() => setBatMetric(k)}>
                 {label}
               </button>)}
-          </> : <>
+          </> : category === "bowling" ? <>
             {[
     ["wickets", "Most Wickets"],
     ["average", "Best Avg"],
     ["economy", "Best Econ"]
   ].map(([k, label]) => <button key={k} type="button" className={`pill-sm ${bowlMetric === k ? "active" : ""}`} onClick={() => setBowlMetric(k)}>
+                {label}
+              </button>)}
+          </> : <>
+            {[
+    ["catches", "Most Dismissals"],
+    ["catchDrops", "Catch Drops"],
+    ["misfields", "Misfields"]
+  ].map(([k, label]) => <button key={k} type="button" className={`pill-sm ${fieldMetric === k ? "active" : ""}`} onClick={() => setFieldMetric(k)}>
                 {label}
               </button>)}
           </>}

@@ -124,7 +124,12 @@ function MatchDetail({
           <span><Calendar size={12} /> {formatShortDate(match.matchDate)}</span>
           <span><MapPin size={12} /> {match.venue || "Local Ground"}</span>
           <span>
-            <Zap size={12} /> {sc.illegalRule === "AFTER_THIRD" ? "WD/NB: +1 after 3rd" : "WD/NB: +1 every"}
+            <Zap size={12} />{" "}
+            {sc.illegalRule === "NO_RUN"
+              ? "WD/NB: 0 run (re-bowl)"
+              : sc.illegalRule === "AFTER_THIRD"
+                ? "WD/NB: +1 after 3rd"
+                : "WD/NB: +1 every"}
           </span>
           {match.lastManBatting && match.matchType === "TEAM" && <span>Last Man Batting ON</span>}
         </div>
@@ -170,9 +175,12 @@ function MatchDetail({
       {
     /* Sub-navigation */
   }
-      <div className="subtabs">
+      <div className="subtabs subtabs-4">
         <button type="button" className={subTab === "scorecard" ? "active" : ""} onClick={() => setSubTab("scorecard")}>
           Scorecard
+        </button>
+        <button type="button" className={subTab === "commentary" ? "active" : ""} onClick={() => setSubTab("commentary")}>
+          Commentary
         </button>
         <button type="button" className={subTab === "overs" ? "active" : ""} onClick={() => setSubTab("overs")}>
           Overs ({activeInn.oversBreakdown.length})
@@ -300,6 +308,8 @@ function MatchDetail({
                       <th>Ct</th>
                       <th>RO</th>
                       <th>St</th>
+                      <th>Drop</th>
+                      <th>Mis</th>
                       <th>Tot</th>
                     </tr>
                   </thead>
@@ -316,6 +326,8 @@ function MatchDetail({
                         <td className="tabular">{f.catches}</td>
                         <td className="tabular">{f.runOuts}</td>
                         <td className="tabular">{f.stumpings}</td>
+                        <td className={`tabular ${(f.catchDrops || 0) > 0 ? "text-drop" : "muted-sm"}`}>{f.catchDrops || 0}</td>
+                        <td className={`tabular ${(f.misfields || 0) > 0 ? "text-misfield" : "muted-sm"}`}>{f.misfields || 0}</td>
                         <td className="tabular font-bold">{f.total}</td>
                       </tr>)}
                   </tbody>
@@ -323,6 +335,23 @@ function MatchDetail({
               </div>
             </section>}
         </>}
+
+      {subTab === "commentary" && <section className="section-card">
+          <h2>Ball-by-Ball Commentary</h2>
+          {!activeInn.commentary || activeInn.commentary.length === 0 ? <p className="empty-sm">No deliveries logged yet.</p> : <div className="comm-list">
+              {activeInn.commentary.map((c) => <div key={c.id} className={`comm-row ${c.fieldingEvent === "CATCH_DROP" ? "comm-drop" : c.fieldingEvent === "MISFIELD" ? "comm-mis" : c.isWicket ? "comm-wicket" : ""}`}>
+                  <div className="comm-left">
+                    <span className="comm-over tabular">{c.overBall}</span>
+                    <span className={`ball-chip-sm ${ballChipClass(c)}`}>{c.label}</span>
+                  </div>
+                  <div className="comm-text">
+                    {c.fieldingEvent === "CATCH_DROP" && <span className="comm-badge badge-drop">CATCH DROP</span>}
+                    {c.fieldingEvent === "MISFIELD" && <span className="comm-badge badge-mis">MISFIELD</span>}
+                    <p>{c.text}</p>
+                  </div>
+                </div>)}
+            </div>}
+        </section>}
 
       {subTab === "overs" && <section className="section-card">
           <h2>Over-by-Over Timeline</h2>

@@ -1,6 +1,12 @@
 import { Calendar, MapPin, ChevronRight } from "lucide-react";
 import { formatShortDate } from "../lib/api";
 function ballChipClass(ball) {
+  if (ball.fieldingEvent === "CATCH_DROP" || (ball.label && ball.label.includes("DRP"))) {
+    return "chip-drop";
+  }
+  if (ball.fieldingEvent === "MISFIELD" || (ball.label && ball.label.includes("MIS"))) {
+    return "chip-misfield";
+  }
   if (ball.isWicket || ball.label.includes("W") && !ball.label.startsWith("WD")) {
     return "chip-wicket";
   }
