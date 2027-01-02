@@ -27,18 +27,24 @@ function MatchCard({
   const isTeam = match.matchType === "TEAM";
   const inn1 = match.inningsSummary[0];
   const inn2 = match.inningsSummary[1];
+  const row1Team = inn2?.teamId
+    ? match.teams.find((t) => t.id !== inn2.teamId) || match.teams[0]
+    : match.teams[0];
+  const row2Team = inn1?.teamId
+    ? match.teams.find((t) => t.id !== inn1.teamId) || match.teams[1]
+    : match.teams[1];
   const rows = isTeam ? [
     inn1 || {
-      teamName: match.teams[0]?.name || "Team A",
-      teamShort: match.teams[0]?.shortName || "TA",
+      teamName: row1Team?.name || "Team A",
+      teamShort: row1Team?.shortName || "TA",
       runs: 0,
       wickets: 0,
       overs: "0.0",
       hasData: false
     },
     inn2 || {
-      teamName: match.teams[1]?.name || "Team B",
-      teamShort: match.teams[1]?.shortName || "TB",
+      teamName: row2Team?.name || "Team B",
+      teamShort: row2Team?.shortName || "TB",
       runs: 0,
       wickets: 0,
       overs: "0.0",
