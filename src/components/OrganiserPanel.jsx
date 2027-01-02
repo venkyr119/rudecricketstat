@@ -83,6 +83,7 @@ function OrganiserPanel({
 }) {
   const [selectedMatchId, setSelectedMatchId] = useState(initialMatchId);
   const [creating, setCreating] = useState(false);
+  const [cloneSourceId, setCloneSourceId] = useState(null);
   const [hasDraft, setHasDraft] = useState(() => Boolean(loadNewMatchDraft()));
   const [queueCount, setQueueCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -128,11 +129,19 @@ function OrganiserPanel({
   if (creating) {
     return <NewMatchWizard
       players={players}
+      matches={matches}
       organiserCode={organiserCode}
+      initialCloneMatchId={cloneSourceId}
+      onClearClone={() => setCloneSourceId(null)}
       onPlayersChanged={onRefreshAll}
-      onCancel={() => setCreating(false)}
+      onFlash={flash}
+      onCancel={() => {
+        setCloneSourceId(null);
+        setCreating(false);
+      }}
       onCreated={(id) => {
         clearNewMatchDraft();
+        setCloneSourceId(null);
         setHasDraft(false);
         setCreating(false);
         setSelectedMatchId(id);
@@ -219,17 +228,32 @@ function OrganiserPanel({
 
       <section className="section-card">
         <h2>Past & Cancelled Matches ({past.length})</h2>
-        {past.length === 0 ? <p className="empty-sm">Completed and cancelled matches appear here for editing or summary overrides.</p> : past.map((m) => <button key={m.id} type="button" className="org-match-row" onClick={() => setSelectedMatchId(m.id)}>
-              <div>
+        {past.length === 0 ? <p className="empty-sm">Completed and cancelled matches appear here for editing or summary overrides.</p> : past.map((m) => <div key={m.id} className="org-match-row">
+              <button type="button" style={{ flex: 1, background: "none", border: 0, color: "inherit", textAlign: "left", padding: 0 }} onClick={() => setSelectedMatchId(m.id)}>
                 <div className="org-match-head">
                   <span className={`status-badge status-${m.status.toLowerCase()}`}>{m.status}</span>
                   <span className="type-tag">{m.matchType === "TEAM" ? "TEAM" : "INDIV"}</span>
                 </div>
                 <strong>{m.name}</strong>
                 <small>{formatShortDate(m.matchDate)} · {m.result || m.suggestedResult || `${m.oversLimit} ov`}</small>
+              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {m.status !== "CANCELLED" && <button
+                  type="button"
+                  className="pill-action"
+                  title="Create new match with same teams, players & overs"
+                  onClick={() => {
+                    setCloneSourceId(m.id);
+                    setCreating(true);
+                  }}
+                >
+                  Rematch
+                </button>}
+                <button type="button" className="org-go" style={{ background: "none", border: 0, padding: "4px 2px" }} onClick={() => setSelectedMatchId(m.id)}>
+                  Edit ›
+                </button>
               </div>
-              <span className="org-go">Edit ›</span>
-            </button>)}
+            </div>)}
       </section>
 
       <p className="note-line">
@@ -239,12 +263,22 @@ function OrganiserPanel({
 }
 function NewMatchWizard({
   players,
+  matches,
   organiserCode,
+  initialCloneMatchId,
+  onClearClone,
   onPlayersChanged,
+  onFlash,
   onCancel,
   onCreated
 }) {
   const saved = useMemo(() => loadNewMatchDraft(), []);
+  const templateCandidates = useMemo(
+    () => (matches || []).filter((m) => m.status === "COMPLETED" || m.status === "LIVE"),
+    [matches]
+  );
+  const [clonePickId, setClonePickId] = useState(() => templateCandidates[0]?.id || "");
+  const [loadingTemplate, setLoadingTemplate] = useState(false);
   const [matchType, setMatchType] = useState(saved?.matchType || "TEAM");
   const [name, setName] = useState(saved?.name || "");
   const [venue, setVenue] = useState(saved?.venue || "");
@@ -268,6 +302,66 @@ function NewMatchWizard({
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  async function loadTemplateFromMatch(matchId) {
+    if (!matchId) return;
+    setLoadingTemplate(true);
+    setError("");
+    try {
+      const src = await apiFetch(`/api/matches/${matchId}`);
+      const mType = src.matchType === "INDIVIDUAL" ? "INDIVIDUAL" : "TEAM";
+      setMatchType(mType);
+      setName(src.name || "");
+      setVenue(src.venue || "");
+      setOversLimit(src.oversLimit || 6);
+      setMatchDate((/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+      setIllegalRule(src.illegalRule || "EVERY");
+      setLastManBatting(Boolean(src.lastManBatting));
+      setTossDecision(src.tossDecision === "BOWL" ? "BOWL" : "BAT");
+      setStartLive(true);
+      if (mType === "TEAM") {
+        const orderedTeams = [...src.teams || []].sort((a, b) => (a.battingOrder ?? 0) - (b.battingOrder ?? 0));
+        const t0 = orderedTeams[0];
+        const t1 = orderedTeams[1];
+        setTeamAName(t0?.name || "Team A");
+        setTeamAShort(t0?.shortName || "TA");
+        setTeamBName(t1?.name || "Team B");
+        setTeamBShort(t1?.shortName || "TB");
+        const t0Squad = t0 ? (src.squads || []).filter((s) => s.teamId === t0.id) : [];
+        const t1Squad = t1 ? (src.squads || []).filter((s) => s.teamId === t1.id) : [];
+        const validIds = new Set(players.map((p) => p.id));
+        setTeamAIds(t0Squad.filter((s) => !s.player?.isGuest && validIds.has(s.playerId)).map((s) => s.playerId));
+        setTeamBIds(t1Squad.filter((s) => !s.player?.isGuest && validIds.has(s.playerId)).map((s) => s.playerId));
+        setTeamAGuests(t0Squad.filter((s) => s.player?.isGuest).length);
+        setTeamBGuests(t1Squad.filter((s) => s.player?.isGuest).length);
+        if (src.tossWinnerId && t0 && src.tossWinnerId === t0.id) setTossWinner("TEAM_0");
+        else if (src.tossWinnerId && t1 && src.tossWinnerId === t1.id) setTossWinner("TEAM_1");
+        else setTossWinner("TEAM_0");
+        setIndivIds([]);
+        setIndivGuests(0);
+      } else {
+        const validIds = new Set(players.map((p) => p.id));
+        const squad = src.squads || [];
+        setIndivIds(squad.filter((s) => !s.player?.isGuest && validIds.has(s.playerId)).map((s) => s.playerId));
+        setIndivGuests(squad.filter((s) => s.player?.isGuest).length);
+        setTeamAIds([]);
+        setTeamBIds([]);
+        setTeamAGuests(0);
+        setTeamBGuests(0);
+      }
+      if (onFlash) onFlash(`Loaded setup from "${src.name}"`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load match template");
+    } finally {
+      setLoadingTemplate(false);
+    }
+  }
+  useEffect(() => {
+    if (initialCloneMatchId) {
+      setClonePickId(initialCloneMatchId);
+      loadTemplateFromMatch(initialCloneMatchId);
+      if (onClearClone) onClearClone();
+    }
+  }, [initialCloneMatchId]);
   useEffect(() => {
     saveNewMatchDraft({
       matchType,
@@ -402,6 +496,36 @@ function NewMatchWizard({
           <span className="eyebrow">NEW MATCH</span>
         </div>
       </div>
+
+      {templateCandidates.length > 0 && <section className="section-card compact-card">
+          <div className="row-between" style={{ marginBottom: 6 }}>
+            <span className="eyebrow">QUICK FILL</span>
+            <span className="muted-sm">Reuse teams, players & overs</span>
+          </div>
+          <div className="inline-add">
+            <select
+              className="form-input"
+              value={clonePickId}
+              onChange={(e) => setClonePickId(e.target.value)}
+              aria-label="Select recent match to load"
+            >
+              {templateCandidates.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} · {m.matchType === "TEAM" ? "Team" : "Indiv"} · {m.oversLimit} ov ({formatShortDate(m.matchDate)})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="pill-action"
+              style={{ height: 42, padding: "0 14px" }}
+              disabled={!clonePickId || loadingTemplate}
+              onClick={() => loadTemplateFromMatch(clonePickId)}
+            >
+              {loadingTemplate ? "Loading\u2026" : "Load"}
+            </button>
+          </div>
+        </section>}
 
       <section className="section-card">
         <h2>Match Mode</h2>
