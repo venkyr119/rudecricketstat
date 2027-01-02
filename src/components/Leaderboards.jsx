@@ -11,13 +11,19 @@ function Leaderboards({
   const [matchType, setMatchType] = useState("ALL");
   const [year, setYear] = useState("ALL");
   const [includeLive, setIncludeLive] = useState(false);
-  const [minInnings, setMinInnings] = useState(3);
-  const [minBalls, setMinBalls] = useState(20);
-  const [minWickets, setMinWickets] = useState(3);
-  const [minOvers, setMinOvers] = useState(3);
+  const [minInnings, setMinInnings] = useState(1);
+  const [minInningsTouched, setMinInningsTouched] = useState(false);
+  const [minBalls, setMinBalls] = useState(10);
+  const [minWickets, setMinWickets] = useState(1);
+  const [minOvers, setMinOvers] = useState(1);
   const cacheKey = `rude-cache-stats-v1:${matchType}:${year}:${includeLive ? "live" : "done"}`;
   const [data, setData] = useState(() => readCache(cacheKey, null));
   const [loading, setLoading] = useState(() => !readCache(cacheKey, null));
+  useEffect(() => {
+    if (!minInningsTouched && data?.meta?.matchCount >= 3) {
+      setMinInnings(3);
+    }
+  }, [data?.meta?.matchCount, minInningsTouched]);
   useEffect(() => {
     let active = true;
     const cached = readCache(cacheKey, null);
@@ -46,7 +52,15 @@ function Leaderboards({
     if (category === "batting") {
       if (batMetric === "runs") return [...base].filter((p) => p.runs > 0 || p.innings > 0).sort((a, b) => b.runs - a.runs || b.strikeRate - a.strikeRate);
       if (batMetric === "highest") return [...base].filter((p) => p.innings > 0).sort((a, b) => b.highestScore - a.highestScore || (b.highestNotOut ? 1 : 0) - (a.highestNotOut ? 1 : 0));
-      if (batMetric === "average") return [...base].filter((p) => p.innings >= minInnings && p.battingAverage !== null).sort((a, b) => (b.battingAverage ?? 0) - (a.battingAverage ?? 0));
+      if (batMetric === "average") return [...base]
+        .filter((p) => p.innings >= minInnings && (p.battingAverage !== null || p.runs > 0))
+        .sort((a, b) => {
+          const aHasAvg = a.battingAverage !== null;
+          const bHasAvg = b.battingAverage !== null;
+          if (aHasAvg && bHasAvg) return b.battingAverage - a.battingAverage || b.runs - a.runs;
+          if (aHasAvg !== bHasAvg) return aHasAvg ? -1 : 1;
+          return b.runs - a.runs;
+        });
       if (batMetric === "strikeRate") return [...base].filter((p) => p.balls >= minBalls).sort((a, b) => b.strikeRate - a.strikeRate);
       if (batMetric === "sixes") return [...base].filter((p) => p.sixes > 0 || p.innings > 0).sort((a, b) => b.sixes - a.sixes || b.runs - a.runs);
       if (batMetric === "fours") return [...base].filter((p) => p.fours > 0 || p.innings > 0).sort((a, b) => b.fours - a.fours || b.runs - a.runs);
@@ -67,7 +81,7 @@ function Leaderboards({
     if (category === "batting") {
       if (batMetric === "runs") return String(p.runs);
       if (batMetric === "highest") return p.highestLabel;
-      if (batMetric === "average") return p.battingAverage !== null ? p.battingAverage.toFixed(1) : "\u2014";
+      if (batMetric === "average") return p.battingAverage !== null ? p.battingAverage.toFixed(1) : p.innings > 0 ? `${p.runs}*` : "\u2014";
       if (batMetric === "strikeRate") return p.strikeRate.toFixed(1);
       if (batMetric === "sixes") return String(p.sixes);
       if (batMetric === "fours") return String(p.fours);
@@ -84,6 +98,10 @@ function Leaderboards({
   }
   function subText(p) {
     if (category === "batting") {
+      if (batMetric === "average") {
+        const noLabel = p.dismissals === 0 ? "undefeated" : `${p.dismissals} out, ${p.notOuts} NO`;
+        return `${p.runs} runs \xB7 ${p.innings} inn (${noLabel})`;
+      }
       return `${p.innings} inn \xB7 ${p.balls}b \xB7 SR ${p.strikeRate.toFixed(0)} \xB7 ${p.fours}\xD74 ${p.sixes}\xD76`;
     }
     if (category === "fielding") {
@@ -175,7 +193,7 @@ function Leaderboards({
   }
       {category === "batting" && batMetric === "average" && <div className="qual-bar">
           <span>Min qualification:</span>
-          {[1, 3, 5, 10].map((n) => <button key={n} type="button" className={`qual-chip ${minInnings === n ? "active" : ""}`} onClick={() => setMinInnings(n)}>
+          {[1, 3, 5, 10].map((n) => <button key={n} type="button" className={`qual-chip ${minInnings === n ? "active" : ""}`} onClick={() => { setMinInnings(n); setMinInningsTouched(true); }}>
               {n}+ inn
             </button>)}
         </div>}
@@ -198,7 +216,11 @@ function Leaderboards({
             </button>)}
         </div>}
 
-      <p className="note-line">Unknown / Guest players are excluded from all main leaderboards.</p>
+      <p className="note-line">
+        {category === "batting" && batMetric === "average"
+          ? "Avg = Runs \xF7 Dismissals (Not Outs excluded from divisor; * = undefeated). Guests excluded."
+          : "Unknown / Guest players are excluded from all main leaderboards."}
+      </p>
 
       <section className="section-card">
         {loading ? <p className="empty-sm">Calculating leaderboards…</p> : rows.length === 0 ? <p className="empty-sm">No qualified players yet for this filter. Try lowering the qualification minimum or completing a match.</p> : category === "batting" && batMetric === "milestones" ? <div className="table-wrap">

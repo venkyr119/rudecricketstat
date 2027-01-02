@@ -417,12 +417,17 @@ app.patch("/api/matches/:id", requireOrganiser, async (req, res) => {
 });
 app.put("/api/matches/:id/teams", requireOrganiser, async (req, res) => {
   const id = param(req.params.id);
+  const existing = await prisma.match.findFirst({ where: { id, deletedAt: null }, include: { teams: true } });
+  if (!existing) return res.status(404).json({ error: "Match not found" });
   const teams = Array.isArray(req.body.teams) ? req.body.teams : [];
+  if (teams.length === 0) return res.status(400).json({ error: "Teams list is required" });
   await prisma.$transaction(async (tx) => {
     for (let i = 0; i < teams.length; i++) {
       const t = teams[i];
       if (!t.id) continue;
+      if (!existing.teams.some((et) => et.id === t.id)) continue;
       const name = String(t.name || "").trim();
+      if (!name) throw Object.assign(new Error("Team name cannot be empty"), { status: 400 });
       const shortName = String(t.shortName || "").trim() || makeShortName(name, `T${i + 1}`);
       await tx.matchTeam.update({
         where: { id: t.id },

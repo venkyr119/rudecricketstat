@@ -1710,6 +1710,40 @@ function MatchAdminTab({
   const [addPlayerId, setAddPlayerId] = useState("");
   const [addTeamId, setAddTeamId] = useState(match.teams[0]?.id || "");
   const [guestLabel, setGuestLabel] = useState("");
+  const [teamDrafts, setTeamDrafts] = useState(() =>
+    (match.teams || []).map((t) => ({ id: t.id, name: t.name, shortName: t.shortName }))
+  );
+  const [savingTeams, setSavingTeams] = useState(false);
+  useEffect(() => {
+    setTeamDrafts((match.teams || []).map((t) => ({ id: t.id, name: t.name, shortName: t.shortName })));
+  }, [match.id, match.teams.map((t) => `${t.id}:${t.name}:${t.shortName}`).join("|")]);
+  async function saveTeams(e) {
+    e.preventDefault();
+    if (teamDrafts.some((t) => !t.name.trim())) {
+      onFlash("Team names cannot be empty");
+      return;
+    }
+    setSavingTeams(true);
+    try {
+      await apiFetch(`/api/matches/${match.id}/teams`, {
+        method: "PUT",
+        organiserCode,
+        body: JSON.stringify({
+          teams: teamDrafts.map((t) => ({
+            id: t.id,
+            name: t.name.trim(),
+            shortName: t.shortName.trim()
+          }))
+        })
+      });
+      onFlash("Team names updated everywhere!");
+      onReload();
+    } catch (err) {
+      onFlash(err instanceof Error ? err.message : "Failed to update team names");
+    } finally {
+      setSavingTeams(false);
+    }
+  }
   async function saveDetails(e) {
     e.preventDefault();
     try {
@@ -1820,6 +1854,39 @@ function MatchAdminTab({
 
         <button className="primary-cta" type="submit" style={{ marginTop: 12 }}>Save Match Details</button>
       </form>
+
+      {match.matchType === "TEAM" && teamDrafts.length > 0 && <form className="section-card" onSubmit={saveTeams}>
+          <h2>Edit Team Names</h2>
+          <p className="empty-sm">Changes update live on the scoreboard, match history, results, and squad lists.</p>
+          {teamDrafts.map((team, idx) => <div key={team.id} className="form-row-2" style={{ marginTop: 6 }}>
+              <div>
+                <label className="field-label-xs">Team {idx + 1} Name</label>
+                <input
+                  className="form-input"
+                  value={team.name}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTeamDrafts((prev) => prev.map((t, i) => i === idx ? { ...t, name: val } : t));
+                  }}
+                />
+              </div>
+              <div>
+                <label className="field-label-xs">Short (max 4)</label>
+                <input
+                  className="form-input"
+                  maxLength={4}
+                  value={team.shortName}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase();
+                    setTeamDrafts((prev) => prev.map((t, i) => i === idx ? { ...t, shortName: val } : t));
+                  }}
+                />
+              </div>
+            </div>)}
+          <button className="primary-cta" type="submit" disabled={savingTeams} style={{ marginTop: 12 }}>
+            {savingTeams ? "Saving\u2026" : "Save Team Names"}
+          </button>
+        </form>}
 
       <section className="section-card">
         <h2>Manage Squad & Unknown Guests</h2>

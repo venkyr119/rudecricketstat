@@ -175,7 +175,7 @@ function PlayerProfile({
               <div className="stat-box"><strong>{stats.matches}</strong><small>Matches</small></div>
               <div className="stat-box"><strong>{stats.runs}</strong><small>Runs</small></div>
               <div className="stat-box"><strong>{stats.highestLabel}</strong><small>Highest</small></div>
-              <div className="stat-box"><strong>{stats.battingAverage !== null ? stats.battingAverage.toFixed(1) : "\u2014"}</strong><small>Average</small></div>
+              <div className="stat-box"><strong>{stats.battingAverage !== null ? stats.battingAverage.toFixed(1) : stats.innings > 0 ? `${stats.runs}*` : "\u2014"}</strong><small>Avg ({stats.dismissals}o/{stats.notOuts}no)</small></div>
               <div className="stat-box"><strong>{stats.strikeRate.toFixed(1)}</strong><small>Strike Rate</small></div>
               <div className="stat-box"><strong>{stats.sixes}/{stats.fours}</strong><small>6s / 4s</small></div>
             </div>
