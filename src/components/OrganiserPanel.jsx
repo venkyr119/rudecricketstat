@@ -939,6 +939,7 @@ function ScoringPad({
   const [wicketModal, setWicketModal] = useState(false);
   const [fieldingModal, setFieldingModal] = useState(null);
   const [endModal, setEndModal] = useState(false);
+  const [promptQueue, setPromptQueue] = useState([]);
   const [lastRotatedKey, setLastRotatedKey] = useState("");
   const battingSquad = useMemo(() => {
     if (match.matchType === "INDIVIDUAL") return match.squads;
@@ -1066,28 +1067,83 @@ function ScoringPad({
         body: JSON.stringify(payload)
       });
       const updatedSc = res?.scorecard;
+      const nextPrompts = [];
+      let autoEnded = false;
       if (body.isWicket && updatedSc) {
-        const autoEnded = await handleAutoEndInnings(updatedSc);
-        if (!autoEnded) {
-          const updatedInn = updatedSc.innings.find((i) => i.innings === updatedSc.currentInnings) || updatedSc.innings[0];
+        autoEnded = await handleAutoEndInnings(updatedSc);
+      }
+      if (!autoEnded && updatedSc) {
+        const updatedInn = updatedSc.innings.find((i) => i.innings === updatedSc.currentInnings) || updatedSc.innings[0];
+        const upDismissed = updatedInn.dismissedIds || [];
+        const upBatted = updatedInn.battedIds || [];
+        const sameInnings = updatedInn.innings === inn.innings;
+        let wicketFlash = "";
+        if (sameInnings && body.isWicket) {
           const outId = body.dismissedBatterId || strikerId;
-          const upDismissed = updatedInn.dismissedIds || [];
-          const upBatted = updatedInn.battedIds || [];
-          if (outId === strikerId) {
-            const nextId = findNextAvailableBatter(battingSquad, upDismissed, upBatted, match.matchType === "TEAM" && nonStrikerId && !upDismissed.includes(nonStrikerId) ? [nonStrikerId] : []);
-            setStrikerId(nextId);
+          const isNonStrikerOut = match.matchType === "TEAM" && outId === nonStrikerId;
+          const otherEndId = match.matchType === "TEAM" ? (isNonStrikerOut ? strikerId : nonStrikerId) : "";
+          const nextId = findNextAvailableBatter(
+            battingSquad,
+            upDismissed,
+            upBatted,
+            otherEndId && !upDismissed.includes(otherEndId) ? [otherEndId] : []
+          );
+          if (isNonStrikerOut) setNonStrikerId(nextId);
+          else setStrikerId(nextId);
+          const dismissedName = battingSquad.find((s) => s.playerId === outId)?.player.nickname || "Batter";
+          if (nextId) {
+            nextPrompts.push({
+              type: "NEXT_BATTER",
+              slot: isNonStrikerOut ? "nonStriker" : "striker",
+              dismissedName,
+              outId,
+              suggestedId: nextId,
+              otherEndId: otherEndId && !upDismissed.includes(otherEndId) ? otherEndId : "",
+              dismissedIds: upDismissed,
+              battedIds: upBatted
+            });
             const nextName = battingSquad.find((s) => s.playerId === nextId)?.player.nickname;
-            onFlash(nextName ? `Wicket! Next batter: ${nextName}` : `Recorded: ${label}`);
-          } else if (match.matchType === "TEAM" && outId === nonStrikerId) {
-            const nextId = findNextAvailableBatter(battingSquad, upDismissed, upBatted, strikerId && !upDismissed.includes(strikerId) ? [strikerId] : []);
-            setNonStrikerId(nextId);
-            const nextName = battingSquad.find((s) => s.playerId === nextId)?.player.nickname;
-            onFlash(nextName ? `Wicket! Next batter: ${nextName}` : `Recorded: ${label}`);
+            wicketFlash = nextName ? `Wicket! Next batter: ${nextName}` : `Recorded: ${label}`;
           } else {
-            onFlash(`Recorded: ${label}`);
+            wicketFlash = `Recorded: ${label}`;
           }
         }
-      } else {
+        const overJustCompleted =
+          sameInnings &&
+          updatedInn.lastOverCompleted &&
+          !updatedInn.isOversComplete &&
+          !updatedInn.isAllOut &&
+          updatedInn.currentOver.overNumber > inn.currentOver.overNumber;
+        if (overJustCompleted) {
+          const prevBowlerId = updatedInn.previousBowlerId || bowlerId;
+          const prevBowlerName = bowlingSquad.find((s) => s.playerId === prevBowlerId)?.player.nickname || "Previous bowler";
+          const suggestedBowlerId = pickNextBowler(bowlingSquad, prevBowlerId);
+          const overKey = `${updatedInn.innings}-${updatedInn.currentOver.overNumber}`;
+          setBowlerId(suggestedBowlerId);
+          setLastRotatedKey(overKey);
+          nextPrompts.push({
+            type: "NEXT_BOWLER",
+            overNumber: updatedInn.currentOver.overNumber - 1,
+            previousBowlerId: prevBowlerId,
+            previousBowlerName,
+            suggestedId: suggestedBowlerId,
+            bowlingStats: updatedInn.bowling || []
+          });
+        }
+        if (nextPrompts.length > 0) {
+          const total = nextPrompts.length;
+          setPromptQueue(nextPrompts.map((p, idx) => ({ ...p, stepIndex: idx + 1, totalSteps: total })));
+          if (nextPrompts.length === 2) {
+            onFlash("Wicket & over complete! Choose next batter, then next bowler.");
+          } else if (nextPrompts[0].type === "NEXT_BATTER") {
+            onFlash(wicketFlash || "Wicket! Choose next batsman");
+          } else {
+            onFlash(`Over ${nextPrompts[0].overNumber} complete! Choose next bowler`);
+          }
+        } else {
+          onFlash(wicketFlash || `Recorded: ${label}`);
+        }
+      } else if (!autoEnded) {
         onFlash(`Recorded: ${label}`);
       }
       onReload();
@@ -1113,6 +1169,7 @@ function ScoringPad({
         organiserCode,
         body: JSON.stringify({ innings: inn.innings })
       });
+      setPromptQueue([]);
       onFlash("Undid last delivery");
       onReload();
     } catch (err) {
@@ -1138,6 +1195,7 @@ function ScoringPad({
       setNonStrikerId("");
       setBowlerId("");
       setLastRotatedKey("");
+      setPromptQueue([]);
       setSelectedInnings(2);
       onFlash(`2nd Innings started! Target: ${inn.runs + 1}`);
       onReload();
@@ -1435,7 +1493,143 @@ function ScoringPad({
       onFlash("Match marked COMPLETED");
     }}
   />}
+
+      {promptQueue.length > 0 && promptQueue[0].type === "NEXT_BATTER" && <NextBatterModal
+    prompt={promptQueue[0]}
+    totalSteps={promptQueue[0].totalSteps || 1}
+    battingSquad={battingSquad}
+    teamShort={inn.battingTeamShort}
+    onSelect={(playerId) => {
+      if (promptQueue[0].slot === "nonStriker") setNonStrikerId(playerId);
+      else setStrikerId(playerId);
+      const pickedName = battingSquad.find((s) => s.playerId === playerId)?.player.nickname;
+      if (pickedName) onFlash(`New batter: ${pickedName}`);
+      setPromptQueue((q) => q.slice(1));
+    }}
+    onSkip={() => setPromptQueue((q) => q.slice(1))}
+  />}
+
+      {promptQueue.length > 0 && promptQueue[0].type === "NEXT_BOWLER" && <NextBowlerModal
+    prompt={promptQueue[0]}
+    totalSteps={promptQueue[0].totalSteps || 1}
+    bowlingSquad={bowlingSquad}
+    teamShort={inn.bowlingTeamShort}
+    onSelect={(playerId) => {
+      setBowlerId(playerId);
+      const pickedName = bowlingSquad.find((s) => s.playerId === playerId)?.player.nickname;
+      if (pickedName) onFlash(`Next bowler: ${pickedName}`);
+      setPromptQueue((q) => q.slice(1));
+    }}
+    onSkip={() => setPromptQueue((q) => q.slice(1))}
+  />}
     </>;
+}
+
+function NextBatterModal({ prompt, totalSteps, battingSquad, teamShort, onSelect, onSkip }) {
+  const [selectedId, setSelectedId] = useState(prompt.suggestedId || "");
+  useEffect(() => {
+    setSelectedId(prompt.suggestedId || "");
+  }, [prompt.suggestedId, prompt.outId]);
+  const dismissedSet = new Set(prompt.dismissedIds || []);
+  const battedSet = new Set(prompt.battedIds || []);
+  const ordered = [...battingSquad].sort((a, b) => {
+    const aOut = dismissedSet.has(a.playerId) ? 2 : a.playerId === prompt.otherEndId ? 1 : battedSet.has(a.playerId) ? 0.5 : 0;
+    const bOut = dismissedSet.has(b.playerId) ? 2 : b.playerId === prompt.otherEndId ? 1 : battedSet.has(b.playerId) ? 0.5 : 0;
+    return aOut - bOut;
+  });
+  return <div className="modal-backdrop">
+      <div className="modal modal-scroll" onClick={(e) => e.stopPropagation()}>
+        <div className="row-between">
+          <span className="eyebrow">NEXT BATSMAN · {teamShort}</span>
+          {totalSteps > 1 && <span className="step-pill">1 of {totalSteps}</span>}
+        </div>
+        <h2>Choose Next Batter</h2>
+        <p>
+          <strong>{prompt.dismissedName}</strong> is out. Tap the incoming {prompt.slot === "nonStriker" ? "non-striker" : "batter"}
+          {totalSteps > 1 ? " — you'll pick the next bowler right after." : "."}
+        </p>
+
+        <div className="picker-list">
+          {ordered.map((s) => {
+            const isOut = dismissedSet.has(s.playerId);
+            const isOtherEnd = Boolean(prompt.otherEndId) && s.playerId === prompt.otherEndId;
+            const disabled = isOut || isOtherEnd;
+            const isSuggested = s.playerId === prompt.suggestedId;
+            const isActive = s.playerId === selectedId;
+            const statusTag = isOut ? "Out" : isOtherEnd ? "At crease" : battedSet.has(s.playerId) ? "Batted" : "Yet to bat";
+            return <button
+              key={s.playerId}
+              type="button"
+              disabled={disabled}
+              className={`picker-row ${isActive && !disabled ? "active" : ""} ${isSuggested && !disabled ? "suggested" : ""} ${disabled ? "is-disabled" : ""}`}
+              onClick={() => onSelect(s.playerId)}
+            >
+              <span>
+                <strong>{s.player.nickname}</strong>
+                {s.player.isGuest && <em className="guest-tag">Guest</em>}
+              </span>
+              <small>{statusTag}</small>
+            </button>;
+          })}
+        </div>
+
+        <button type="button" className="secondary" onClick={onSkip}>
+          {totalSteps > 1 ? "Keep Suggested & Pick Bowler" : "Keep Suggested Batter"}
+        </button>
+      </div>
+    </div>;
+}
+
+function NextBowlerModal({ prompt, totalSteps, bowlingSquad, teamShort, onSelect, onSkip }) {
+  const [selectedId, setSelectedId] = useState(prompt.suggestedId || "");
+  useEffect(() => {
+    setSelectedId(prompt.suggestedId || "");
+  }, [prompt.suggestedId, prompt.overNumber]);
+  const statsMap = new Map((prompt.bowlingStats || []).map((b) => [b.playerId, b]));
+  const ordered = [...bowlingSquad].sort((a, b) => {
+    const aPrev = a.playerId === prompt.previousBowlerId ? 1 : 0;
+    const bPrev = b.playerId === prompt.previousBowlerId ? 1 : 0;
+    return aPrev - bPrev;
+  });
+  return <div className="modal-backdrop">
+      <div className="modal modal-scroll" onClick={(e) => e.stopPropagation()}>
+        <div className="row-between">
+          <span className="eyebrow">OVER {prompt.overNumber} COMPLETE · {teamShort}</span>
+          {totalSteps > 1 && <span className="step-pill">2 of 2</span>}
+        </div>
+        <h2>Choose Next Bowler</h2>
+        <p>
+          Over {prompt.overNumber} by <strong>{prompt.previousBowlerName}</strong> is finished. Tap who bowls Over {prompt.overNumber + 1}.
+        </p>
+
+        <div className="picker-list">
+          {ordered.map((s) => {
+            const st = statsMap.get(s.playerId);
+            const isPrev = s.playerId === prompt.previousBowlerId;
+            const isSuggested = s.playerId === prompt.suggestedId;
+            const isActive = s.playerId === selectedId;
+            const figs = st ? `${st.wickets}/${st.runsConceded} (${st.overs})` : "0/0 (0.0)";
+            return <button
+              key={s.playerId}
+              type="button"
+              className={`picker-row ${isActive ? "active" : ""} ${isSuggested && !isPrev ? "suggested" : ""}`}
+              onClick={() => onSelect(s.playerId)}
+            >
+              <span>
+                <strong>{s.player.nickname}</strong>
+                {s.player.isGuest && <em className="guest-tag">Guest</em>}
+                {isPrev && <em className="ov-tag">Prev over</em>}
+              </span>
+              <small className="tabular">{figs}</small>
+            </button>;
+          })}
+        </div>
+
+        <button type="button" className="secondary" onClick={onSkip}>
+          Keep Suggested Bowler
+        </button>
+      </div>
+    </div>;
 }
 function WicketModal({
   battingSquad,
